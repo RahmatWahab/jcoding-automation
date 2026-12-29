@@ -48,9 +48,12 @@ For `/v1/responses`, the gateway forces `store=false`, removes `background`,
 and clamps `max_output_tokens` to the grant ceiling. For
 `/v1/responses/compact`, the current Python implementation preserves those
 payload fields as supplied; the contract fixture asserts that a caller-supplied
-`store=false` remains false. Story #23 must either preserve this recorded
-baseline or make and document an explicit Epic R1.3 compatibility decision
-before changing it.
+`store=true` remains true upstream, which distinguishes pass-through from
+forced suppression. Story #21 pins this compact pass-through baseline; Epic
+R1.3 suppression applies to the target `/v1/responses` transform path and is
+not claimed as implemented on compact. Story #23 must obtain an explicit
+owner-approved compatibility decision and update Python, the fixture and this
+SDD together before introducing any compact difference.
 
 ## Conventions
 

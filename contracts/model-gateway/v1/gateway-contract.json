@@ -226,7 +226,7 @@
       ]
     },
     {
-      "id": "responses-compact-preserves-store-false-and-scope-restrictions",
+      "id": "responses-compact-preserves-store-true-and-scope-restrictions",
       "grant": {
         "ttl_ms": 10000,
         "max_requests": 2,
@@ -243,7 +243,7 @@
       ],
       "requests": [
         {
-          "id": "compact-store-false-is-forwarded",
+          "id": "compact-store-true-is-forwarded",
           "path": "/v1/responses/compact",
           "headers": {
             "Authorization": "Bearer contract-run-token-42f5c9a1",
@@ -252,7 +252,7 @@
           "json": {
             "model": "gpt-contract-v1",
             "input": "compact this",
-            "store": false,
+            "store": true,
             "max_output_tokens": 512
           },
           "expect": {
@@ -265,7 +265,7 @@
               "json": {
                 "model": "gpt-contract-v1",
                 "input": "compact this",
-                "store": false,
+                "store": true,
                 "max_output_tokens": 512
               }
             }

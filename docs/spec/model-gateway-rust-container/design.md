@@ -92,10 +92,14 @@ paths. The current accepted behavior is the compatibility baseline:
 The accepted Python baseline treats `/v1/responses/compact` as a distinct
 contract: it performs authentication, model/tool/media validation, quota and
 route enforcement, but does not rewrite `store`, `background` or
-`max_output_tokens`. The fixture set therefore asserts that a caller-supplied
-`store=false` remains false on compact requests. Story #23 must preserve this
-recorded behavior or explicitly resolve the Epic R1.3 wording before
-introducing a change. A silent Rust/Python difference is not permitted.
+`max_output_tokens`. The fixture therefore sends `store=true` and asserts that
+the upstream request also contains `store=true`, distinguishing pass-through
+from forced suppression. Story #21 pins the accepted compact baseline; Epic
+R1.3 suppression applies to the target `/v1/responses` transform path and is
+not claimed as implemented on compact. Story #23 must obtain an explicit
+owner-approved compatibility decision and update Python, the fixture and this
+SDD together before introducing any compact difference. A silent Rust/Python
+difference is not permitted.
 
 ### Control-plane authority
 
@@ -304,9 +308,11 @@ evidence before merge.
 
 ## Residual migration risks
 
-- The Python compact endpoint's pass-through behavior differs from a literal
-  reading of R1.3 for non-compact Responses requests. Story #23 must make the
-  compatibility decision explicit.
+- The Python compact endpoint's pass-through behavior is pinned by Story #21
+  as the legacy baseline. Epic R1.3 suppression applies to the target
+  `/v1/responses` transform path; Story #23 must obtain an explicit
+  owner-approved compatibility decision and update Python, the fixture and the
+  SDD together before changing compact behavior.
 - The Python baseline suppresses operational logs. Story #22's structured
   redacted events are therefore additive for Rust and must not become a new
   disclosure surface.

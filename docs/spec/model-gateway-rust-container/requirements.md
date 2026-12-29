@@ -110,6 +110,14 @@ Out of scope:
 - **R1.4** THE GATEWAY SHALL accept normal SSE streaming and JSON responses
   without buffering an unbounded body.
 
+Story #21 records the accepted Python compact endpoint as a compatibility
+baseline: `/v1/responses/compact` preserves `store`, `background` and
+`max_output_tokens` instead of applying the R1.3 response transform. R1.3
+suppression applies to the target `/v1/responses` transform path and is not
+claimed as implemented on compact. Story #23 must obtain an explicit
+owner-approved compatibility decision and update Python, the contract fixture
+and this SDD together before introducing any compact difference.
+
 ### R2 — Preserve and strengthen the credential/origin boundary
 
 - **R2.1** THE PROVIDER SECRET SHALL exist only inside the gateway container
@@ -277,6 +285,8 @@ production-entrypoint cases. The generic driver
 
 - exact successful and rejected `/v1/responses` and
   `/v1/responses/compact` outcomes;
+- compact `store=true` pass-through, which fails if the gateway forces
+  `store=false` or otherwise rewrites the accepted compact baseline;
 - response and upstream header allowlisting;
 - model, hosted-tool, remote-media, output-ceiling and payload limits;
 - malformed JSON, ambiguous, missing, incomplete, oversized and chunked

@@ -37,8 +37,8 @@ flowchart LR
 ## Story #21 — Establish the model-gateway SDD baseline and executable parity oracle
 
 **Validates:** R1.1–R1.4 baseline, R2.3–R2.5 baseline, R3.2 baseline, R4.1
-baseline, R7.1–R7.2 foundation  
-**Depends:** none  
+baseline, R7.1–R7.2 foundation<br>
+**Depends:** none<br>
 **Rollback impact:** none; production behavior is preserved and configured
 workers still start the legacy Python process.
 
@@ -56,6 +56,9 @@ workers still start the legacy Python process.
 - [x] Add request scenarios for JSON, compact, SSE, auth, model/tool/media
   scope, output ceilings, ambiguous/invalid/oversized/chunked framing, quotas,
   redirects, uncertain upstream failure and expiry.
+- [x] Pin the accepted Python compact baseline by sending `store=true` and
+  asserting `store=true` upstream; Epic R1.3 suppression applies to the target
+  `/v1/responses` transform path and is not claimed as implemented on compact.
 - [x] Add origin, public-address resolver and production-entrypoint cases.
 - [x] Assert provider response headers, worker headers, redirects, logs and
   responses do not leak credentials.
@@ -90,8 +93,8 @@ Required evidence:
 
 ## Story #22 — Implement the Rust gateway grant-control plane
 
-**Validates:** R2.1, R2.3, R2.5, R3.1–R3.5, R4.1–R4.5, R5.5  
-**Depends:** #21  
+**Validates:** R2.1, R2.3, R2.5, R3.1–R3.5, R4.1–R4.5, R5.5<br>
+**Depends:** #21<br>
 **Rollback impact:** none; no production path selects Rust yet.
 
 - [ ] Add the Rust workspace/crate and library/application boundaries.
@@ -131,8 +134,8 @@ production-path effect.
 
 ## Story #23 — Implement the Rust Responses data plane and pinned upstream proxy
 
-**Validates:** R1.1–R1.4, R2.2–R2.5, R3.2–R3.4, R4.1–R4.2, R4.5  
-**Depends:** #22  
+**Validates:** R1.1–R1.4, R2.2–R2.5, R3.2–R3.4, R4.1–R4.2, R4.5<br>
+**Depends:** #22<br>
 **Rollback impact:** none; Java remains on the legacy Python process.
 
 - [ ] Expose only `/v1/responses` and `/v1/responses/compact` on a separate
@@ -143,8 +146,10 @@ production-path effect.
   and output ceiling to the grant.
 - [ ] Preserve JSON/SSE, framing, body, output, hosted-tool and remote-media
   behavior recorded by the Python oracle.
-- [ ] Resolve the compact endpoint's R1.3 compatibility decision explicitly and
-  update fixture/docs before any intentional difference.
+- [ ] Obtain an explicit owner-approved compatibility decision for the compact
+  endpoint's R1.3 treatment and update Python, the fixture and this SDD
+  together before introducing any intentional difference from Story #21's
+  pinned pass-through baseline.
 - [ ] Pin named routes to exact allowlisted public HTTPS addresses, verify
   certificates and reject redirects and non-public/mixed resolution.
 - [ ] Forward only provider credential, content type and fixed Accept; strip
@@ -175,8 +180,8 @@ updated protocol design and PR linked to Epic #20.
 
 ## Story #24 — Package the Rust gateway as a hardened Docker service
 
-**Validates:** R2.1–R2.2, R4.3–R4.5, R6.1–R6.5, R7.3 support  
-**Depends:** #23  
+**Validates:** R2.1–R2.2, R4.3–R4.5, R6.1–R6.5, R7.3 support<br>
+**Depends:** #23<br>
 **Rollback impact:** additive operator artifacts; Java does not select them
 yet.
 
@@ -216,8 +221,8 @@ unchanged.
 
 ## Story #25 — Integrate an opt-in `rust_container` gateway runtime into `WorkerIsolation`
 
-**Validates:** R2.2, R3.1, R3.3, R5.1–R5.5  
-**Depends:** #24  
+**Validates:** R2.2, R3.1, R3.3, R5.1–R5.5<br>
+**Depends:** #24<br>
 **Rollback impact:** `python_process` is default when `runtime` is absent, so
 existing installations are unchanged.
 
@@ -260,8 +265,8 @@ required.
 ## Story #26 — Prove Rust-container parity, fault behavior and provider-canary compatibility
 
 **Validates:** R1.1–R1.4, R2.1–R2.5, R3.2–R3.5, R4.1–R4.5, R5.2–R5.5,
-R7.1–R7.3  
-**Depends:** #25  
+R7.1–R7.3<br>
+**Depends:** #25<br>
 **Rollback impact:** defect fixes may harden either runtime, but selection
 defaults remain unchanged.
 
@@ -305,8 +310,8 @@ durable state moves.
 
 ## Story #27 — Enable container-first gateway selection and complete migration operations documentation
 
-**Validates:** R5.1, R5.4, R6.4, R7.4–R7.5, E7–E9  
-**Depends:** #26  
+**Validates:** R5.1, R5.4, R6.4, R7.4–R7.5, E7–E9<br>
+**Depends:** #26<br>
 **Rollback impact:** `auto` selects Rust only for a fully configured valid
 service; existing configurations and explicit `python_process` remain valid.
 
