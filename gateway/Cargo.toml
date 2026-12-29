@@ -1,0 +1,16 @@
+[package]
+name = "jcoding-gateway"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+
+[lib]
+name = "jcoding_gateway"
+path = "src/lib.rs"
+
+[[bin]]
+name = "jcoding-gateway"
+path = "src/main.rs"
+
+[dependencies]

@@ -120,10 +120,52 @@ tasks.named("checkstyleTest") { enabled = false }
 tasks.register("runtimeBusinessMockTest", Exec) {
     commandLine "bash", "scripts/tests/run_once_test.sh"
 }
+
+tasks.register("rustToolchainCheck", Exec) {
+    group = "verification"
+    description = "Verify the Rust compiler, formatter, and Clippy are available"
+    commandLine "bash", "-c", """set -euo pipefail
+cargo --version
+rustc --version
+rustfmt --version
+cargo clippy --version
+"""
+}
+
+tasks.register("rustFmtCheck", Exec) {
+    group = "verification"
+    description = "Check Rust formatting without modifying source"
+    workingDir file("gateway")
+    commandLine "cargo", "fmt", "--all", "--", "--check"
+    mustRunAfter "rustToolchainCheck"
+}
+
+tasks.register("rustClippy", Exec) {
+    group = "verification"
+    description = "Run strict offline Clippy checks for the Rust gateway"
+    workingDir file("gateway")
+    commandLine "cargo", "clippy", "--all-targets", "--all-features", "--locked", "--offline", "--", "-D", "warnings"
+    mustRunAfter "rustToolchainCheck"
+}
+
+tasks.register("rustTest", Exec) {
+    group = "verification"
+    description = "Run focused offline Rust gateway unit and Unix-socket tests"
+    workingDir file("gateway")
+    commandLine "cargo", "test", "--all-targets", "--all-features", "--locked", "--offline"
+    mustRunAfter "rustToolchainCheck"
+}
+
+tasks.register("rustGatewayChecks") {
+    group = "verification"
+    description = "Run all focused Rust gateway control-plane checks"
+    dependsOn "rustToolchainCheck", "rustFmtCheck", "rustClippy", "rustTest"
+}
+
 tasks.register("autonomyReleaseGate") {
     group = "verification"
-    description = "Run only the offline business-value mock test suite"
-    dependsOn "businessValueMockTest"
+    description = "Run offline business-value mocks and focused Rust gateway checks"
+    dependsOn "businessValueMockTest", "rustGatewayChecks"
     doLast {
         def reports = fileTree("${buildDir}/test-results/businessValueMockTest") { include "TEST-*.xml" }
         if (reports.isEmpty()) throw new GradleException("Missing business scenario evidence")

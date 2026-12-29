@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "control_socket": "/run/gateway/control.sock",
+  "data_socket": "/run/gateway/data.sock",
+  "control_secret_file": "/run/secrets/gateway-control-token",
+  "routes": {
+    "primary": {
+      "base_url": "https://api.openai.com/v1",
+      "allowed_hosts": ["api.openai.com"],
+      "provider_secret_file": "/run/secrets/provider-api-key"
+    }
+  }
+}
