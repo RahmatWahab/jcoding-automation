@@ -1,0 +1,182 @@
+name: Agentic MAT container validation
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agentic-mat-container-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  container-validation:
+    name: agentic-mat-container-validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      AGENTIC_MAT_VALIDATION_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      AGENTIC_MAT_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+      AGENTIC_MAT_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
+    steps:
+      - name: Check out exact candidate commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.AGENTIC_MAT_HEAD_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Discover and validate container changes
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          evidence_dir="${RUNNER_TEMP}/agentic-mat-container-evidence"
+          mkdir -p "$evidence_dir/images" "$evidence_dir/compose" "$evidence_dir/tests"
+          export AGENTIC_MAT_EVIDENCE_DIR="$evidence_dir"
+          export AGENTIC_MAT_CHANGED_FILES="$evidence_dir/changed-files.txt"
+
+          : > "$evidence_dir/result.txt"
+
+          if [[ -n "${AGENTIC_MAT_BASE_SHA}" ]] &&
+             git cat-file -e "${AGENTIC_MAT_BASE_SHA}^{commit}" 2>/dev/null &&
+             git cat-file -e "${AGENTIC_MAT_HEAD_SHA}^{commit}" 2>/dev/null; then
+            git diff --name-only -z \
+              "${AGENTIC_MAT_BASE_SHA}...${AGENTIC_MAT_HEAD_SHA}" \
+              > "$evidence_dir/changed-files.nul"
+          else
+            git ls-files -z > "$evidence_dir/changed-files.nul"
+          fi
+
+          mapfile -d '' -t changed_files < "$evidence_dir/changed-files.nul"
+          printf '%s\n' "${changed_files[@]}" > "$AGENTIC_MAT_CHANGED_FILES"
+
+          context_has_changes() {
+            local context="$1"
+            local path
+            if [[ "$context" == "." ]]; then
+              (( ${#changed_files[@]} > 0 ))
+              return
+            fi
+            for path in "${changed_files[@]}"; do
+              if [[ "$path" == "$context" || "$path" == "$context/"* ]]; then
+                return 0
+              fi
+            done
+            return 1
+          }
+
+          relevant=false
+          image_index=0
+          while IFS= read -r -d '' dockerfile; do
+            dockerfile="${dockerfile#./}"
+            context="${dockerfile%/*}"
+            if [[ "$context" == "$dockerfile" ]]; then
+              context="."
+            fi
+            if context_has_changes "$context"; then
+              relevant=true
+              image_index=$((image_index + 1))
+              image="agentic-mat-validation:${AGENTIC_MAT_VALIDATION_ID}-${image_index}"
+              build_log="$evidence_dir/images/build-${image_index}.log"
+              inspect_file="$evidence_dir/images/inspect-${image_index}.json"
+
+              echo "Building ${dockerfile} with context ${context}"
+              if ! timeout --kill-after=30s 600s \
+                  docker build --progress=plain --tag "$image" \
+                    --file "$dockerfile" "$context" >"$build_log" 2>&1; then
+                cat "$build_log"
+                exit 1
+              fi
+              cat "$build_log"
+              docker image inspect "$image" >"$inspect_file"
+              printf 'dockerfile=%s\ncontext=%s\nimage=%s\n' \
+                "$dockerfile" "$context" "$image" >> "$evidence_dir/images/index.txt"
+            fi
+          done < <(
+            find . -type f \( -iname 'Dockerfile' -o -iname 'Dockerfile.*' \) \
+              -not -path './.git/*' \
+              -not -path '*/node_modules/*' \
+              -not -path '*/target/*' \
+              -print0 | sort -z
+          )
+
+          compose_index=0
+          for path in "${changed_files[@]}"; do
+            case "${path,,}" in
+              *.yml|*.yaml) ;;
+              *) continue ;;
+            esac
+            base_name="$(basename "$path")"
+            case "$base_name" in
+              compose*.yml|compose*.yaml|docker-compose*.yml|docker-compose*.yaml) ;;
+              *) continue ;;
+            esac
+            [[ -f "$path" ]] || continue
+            relevant=true
+            compose_index=$((compose_index + 1))
+            compose_dir="$(dirname "$path")"
+            compose_file="$(basename "$path")"
+            log="$evidence_dir/compose/config-${compose_index}.log"
+            echo "Validating ${path}"
+            if ! (cd "$compose_dir" && timeout --kill-after=30s 180s \
+                  docker compose -f "$compose_file" config --quiet) >"$log" 2>&1; then
+              cat "$log"
+              exit 1
+            fi
+            printf '%s\n' "$path" >> "$evidence_dir/compose/validated.txt"
+          done
+
+          test_script=".github/agentic-mat/container-test.sh"
+          script_changed=false
+          for path in "${changed_files[@]}"; do
+            if [[ "$path" == "$test_script" ]]; then
+              script_changed=true
+              break
+            fi
+          done
+
+          if [[ -f "$test_script" && ( "$relevant" == "true" || "$script_changed" == "true" ) ]]; then
+            relevant=true
+            test_log="$evidence_dir/tests/container-test.log"
+            echo "Running bounded repository container tests: ${test_script}"
+            set +e
+            env \
+              -u GITHUB_TOKEN \
+              -u GITHUB_ENV \
+              -u GITHUB_OUTPUT \
+              -u GITHUB_STEP_SUMMARY \
+              -u GITHUB_PATH \
+              timeout --kill-after=30s 720s bash "$test_script" \
+              >"$test_log" 2>&1
+            test_status=$?
+            set -e
+            cat "$test_log"
+            if [[ "$test_status" -ne 0 ]]; then
+              echo "Repository container test failed with exit code ${test_status}" | tee -a "$evidence_dir/result.txt"
+              exit "$test_status"
+            fi
+            echo "repository_container_test=PASS" >> "$evidence_dir/result.txt"
+          fi
+
+          if [[ "$relevant" == "true" ]]; then
+            printf 'validation=PASS\ncommit=%s\n' "$AGENTIC_MAT_HEAD_SHA" >> "$evidence_dir/result.txt"
+          else
+            printf 'validation=SKIPPED_NO_CONTAINER_CHANGES\ncommit=%s\n' "$AGENTIC_MAT_HEAD_SHA" >> "$evidence_dir/result.txt"
+          fi
+          cat "$evidence_dir/result.txt"
+          cat "$evidence_dir/result.txt" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload container validation evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: agentic-mat-container-evidence
+          path: ${{ runner.temp }}/agentic-mat-container-evidence
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
