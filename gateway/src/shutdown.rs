@@ -27,7 +27,7 @@ impl fmt::Display for ShutdownError {
 impl std::error::Error for ShutdownError {}
 
 pub fn install_signal_handlers() -> Result<(), ShutdownError> {
-    let handler = record_shutdown_signal as usize;
+    let handler = record_shutdown_signal as *const () as usize;
     // SAFETY: the handler only performs a lock-free atomic store, which is
     // signal-safe on the supported Unix targets.
     let previous_term = unsafe { signal(SIGTERM, handler) };
