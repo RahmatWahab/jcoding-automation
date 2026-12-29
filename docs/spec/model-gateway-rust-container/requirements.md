@@ -302,3 +302,31 @@ production-entrypoint cases. The generic driver
 The suite is registered in `businessValueMockTest`, the task executed by the
 repository's `autonomyReleaseGate` CI workflow. No workflow YAML is edited by
 Story #21.
+
+## Story #22 control-plane evidence
+
+Story #22 implements the grant-control requirements without introducing any
+provider data-plane or production selection path:
+
+- Startup loader validation proves every named route, exact allowed-host set,
+  provider secret, control secret and socket path before readiness. Invalid
+  configurations emit only a bounded `gateway_not_ready` reason and never bind
+  a socket.
+- The controller-only Unix socket exposes version-1 `health`, `create` and
+  `revoke` operations over one newline-terminated JSON request per connection.
+- Create responses contain only protocol success fields, a random 128-bit
+  grant identifier, a random 256-bit run token and the configured data-socket
+  metadata. Provider/control secrets, route and model values do not cross back
+  through responses or operational events.
+- The synchronized in-memory authority enforces route/model and finite policy
+  bounds before allocation, uniquely generates identifiers/tokens, checks
+  monotonic expiry at the exact deadline, consumes request quota atomically
+  and isolates duplicate or unknown revocation identifiers.
+- Fixed-seed authority tests, barrier-synchronized socket concurrency tests,
+  restart tests, subprocess SIGTERM tests and captured-event scans cover
+  deterministic malformed input, non-partial allocation, expiry, revocation,
+  saturation, cleanup and redaction without a live provider.
+
+The finite control limits and exact fail-closed behavior are normative in
+`design.md`. The checks are invoked through `rustGatewayChecks` from the
+unchanged `autonomyReleaseGate` workflow.

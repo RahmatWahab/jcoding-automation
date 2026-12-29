@@ -118,7 +118,7 @@ pub fn is_lower_hex_16(value: &str) -> bool {
 mod tests {
     use super::{
         constant_time_eq, decode_lower_hex_32, encode_lower_hex, is_lower_hex_16, is_lower_hex_32,
-        ControlSecret,
+        ControlSecret, SecretBytes,
     };
 
     #[test]
@@ -126,6 +126,11 @@ mod tests {
         let encoded = "0123456789abcdef".repeat(4);
         let secret = ControlSecret::from_hex_file_bytes(encoded.as_bytes()).unwrap();
         assert!(secret.matches(&encoded));
+        assert_eq!(format!("{secret:?}"), "ControlSecret([REDACTED])");
+        assert_eq!(
+            format!("{:?}", SecretBytes::new(b"secret".to_vec())),
+            "SecretBytes([REDACTED])"
+        );
         let with_lf = format!("{encoded}\n");
         let lf_secret = ControlSecret::from_hex_file_bytes(with_lf.as_bytes()).unwrap();
         assert!(lf_secret.matches(&encoded));

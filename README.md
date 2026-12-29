@@ -66,6 +66,7 @@ time-boxed worker.
 | `flock`, `setsid` | Lock and isolated process handling (Linux) |
 | `codex` | The Codex CLI worker executable |
 | `bwrap`, `prlimit`, Python 3 | Private-network worker, resource limits, and scoped model gateway |
+| Rust 1.85+ (`cargo`, `rustc`, `rustfmt`, Clippy) | Rust gateway control-plane build, formatting, lint, and focused tests |
 
 You also need two credentials in your environment before a live run (not for
 build or test):
@@ -87,6 +88,10 @@ sudo apt-get install -y openjdk-21-jdk git jq util-linux bubblewrap python3
 
 No network access is required to build or test the project; the test suite is
 fully offline and does not contact GitHub or launch `codex`.
+
+Install Rust with `rustup` when running the gateway checks; distribution
+packages on older Ubuntu releases may not satisfy the crate's Rust 1.85
+baseline.
 
 ## Install
 
@@ -714,12 +719,24 @@ What the logs surface:
 ./gradlew test          # run the full JUnit 5 suite (offline, mock-only)
 ./gradlew installDist   # build the runnable application distribution
 ./gradlew clean         # remove build outputs
+
+# Focused Rust gateway control-plane checks (offline, standard-library only)
+./gradlew --no-daemon rustGatewayChecks
 ```
 
 All tests are mock/offline: no real GitHub, no network, and no `codex` process
 is launched. External boundaries (GitHub CLI, git, the Codex worker, the lock
 filesystem, the environment) are injected as fakes, and every test asserts a
 concrete behavioral outcome.
+
+`autonomyReleaseGate` runs both `businessValueMockTest` and
+`rustGatewayChecks`. The additive `gateway/` crate currently implements only
+the controller-only grant-control plane from Story #22: configuration and
+secret loading, versioned JSON over a Unix control socket, bounded ephemeral
+grants, redacted events and graceful shutdown. It does not bind the worker
+data socket, proxy provider traffic, package a container, or change Java
+runtime selection; `config.example.json` contains file references and no
+secret values.
 
 ## State and durability
 

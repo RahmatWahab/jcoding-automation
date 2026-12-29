@@ -7,8 +7,10 @@ const SIG_ERR: usize = usize::MAX;
 
 static SIGNAL_RECEIVED: AtomicBool = AtomicBool::new(false);
 
+type SignalHandler = Option<extern "C" fn(i32)>;
+
 unsafe extern "C" {
-    fn signal(signal: i32, handler: usize) -> usize;
+    fn signal(signal: i32, handler: SignalHandler) -> usize;
 }
 
 extern "C" fn record_shutdown_signal(_signal: i32) {
@@ -27,11 +29,10 @@ impl fmt::Display for ShutdownError {
 impl std::error::Error for ShutdownError {}
 
 pub fn install_signal_handlers() -> Result<(), ShutdownError> {
-    let handler = record_shutdown_signal as *const () as usize;
     // SAFETY: the handler only performs a lock-free atomic store, which is
     // signal-safe on the supported Unix targets.
-    let previous_term = unsafe { signal(SIGTERM, handler) };
-    let previous_int = unsafe { signal(SIGINT, handler) };
+    let previous_term = unsafe { signal(SIGTERM, Some(record_shutdown_signal)) };
+    let previous_int = unsafe { signal(SIGINT, Some(record_shutdown_signal)) };
     if previous_term == SIG_ERR || previous_int == SIG_ERR {
         Err(ShutdownError)
     } else {

@@ -308,8 +308,9 @@ pub fn is_valid_model(model: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        Clock, GrantAuthority, GrantError, GrantRequest, RandomError, RandomSource, ReserveError,
-        Revocation, MAX_ACTIVE_GRANTS, MAX_OUTPUT_TOKENS, MAX_REQUESTS, MAX_TTL_MS,
+        is_valid_model, Clock, GrantAuthority, GrantError, GrantRequest, RandomError, RandomSource,
+        ReserveError, Revocation, MAX_ACTIVE_GRANTS, MAX_MODEL_BYTES, MAX_OUTPUT_TOKENS,
+        MAX_REQUESTS, MAX_TTL_MS,
     };
     use std::collections::BTreeSet;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -431,6 +432,11 @@ mod tests {
     fn rejects_invalid_route_model_and_policy_without_allocating() {
         let clock = Arc::new(FixedClock::new(0));
         let mut authority = make_authority(clock);
+        assert!(is_valid_model(&"m".repeat(MAX_MODEL_BYTES)));
+        assert!(!is_valid_model(&"m".repeat(MAX_MODEL_BYTES + 1)));
+        assert!(!is_valid_model(""));
+        assert!(!is_valid_model("model\u{7f}"));
+
         let mut invalid = request();
         invalid.route = "unknown".into();
         assert_eq!(authority.create(invalid), Err(GrantError::InvalidRoute));

@@ -136,6 +136,102 @@ sequenceDiagram
 The data socket has no route listing, grant administration, health-management
 or secret-bearing control operation.
 
+#### Implemented Story #22 wire contract
+
+Story #22 implements the controller surface in `gateway/` with newline-
+terminated JSON over a controller-only Unix `SOCK_STREAM`. A connection carries
+exactly one request; responses are one newline-terminated JSON object of at
+most 4 KiB. The common fields are integer `"version": 1` and `"operation"`.
+Boolean values are never interpreted as integers, duplicate or unknown fields
+are rejected, and unsupported versions return `unsupported_version` before
+authority is inspected.
+
+Health is local-only and requires no control credential:
+
+```json
+{"version":1,"operation":"health"}
+{"version":1,"ok":true,"ready":true,"surface":"control"}
+```
+
+Create requires the exact fields `control_token`, `route`, `model`, `ttl_ms`,
+`max_requests` and `max_output_tokens` in addition to the common fields. The
+success response contains only the common success fields, the grant ID, run
+token and fixed data-endpoint metadata:
+
+```json
+{
+  "version": 1,
+  "ok": true,
+  "grant_id": "<32 lowercase hex characters>",
+  "run_token": "<64 lowercase hex characters>",
+  "data_endpoint": {
+    "transport": "unix_http",
+    "socket": "/run/gateway/data.sock",
+    "paths": ["/v1/responses", "/v1/responses/compact"]
+  }
+}
+```
+
+Revoke requires `control_token` and a syntactically valid 32-character
+lowercase-hex `grant_id`. An existing grant returns `"result":"revoked"`;
+repeated or unknown identifiers return `"result":"not_found"` and cannot
+mutate another grant. Create and revoke authenticate `control_token` by
+decoding 256 bits and comparing the fixed-size value in constant time. A
+health request succeeds only while the service is accepting work.
+
+Error responses contain only:
+
+```json
+{"version":1,"ok":false,"code":"invalid_request"}
+```
+
+The stable codes are `invalid_request`, `unsupported_version`, `unauthorized`,
+`invalid_route`, `invalid_model`, `invalid_limit`, `capacity_exhausted`,
+`not_ready` and `internal`. Route identifiers are 1–64 ASCII bytes. Models are
+1–128 printable non-whitespace ASCII bytes. Limits must be integer values
+inside their documented ranges. Malformed, unauthorized or out-of-range
+requests allocate no grant. CSPRNG failure and repeated identifier collisions
+return `internal` without partially inserting state.
+
+#### Implemented configuration contract
+
+The version-1 configuration schema is:
+
+```json
+{
+  "version": 1,
+  "control_socket": "/run/gateway/control.sock",
+  "data_socket": "/run/gateway/data.sock",
+  "control_secret_file": "/run/secrets/gateway-control-token",
+  "routes": {
+    "primary": {
+      "base_url": "https://api.openai.com/v1",
+      "allowed_hosts": ["api.openai.com"],
+      "provider_secret_file": "/run/secrets/provider-api-key"
+    }
+  }
+}
+```
+
+The configuration contains secret-file references only. The control secret
+file must contain exactly 64 lowercase hexadecimal characters with one
+optional trailing LF. Provider secret files are read as 1–8,192 raw bytes. A
+route's `base_url` starts with `https://`, may use only the lowercase valid
+DNS host form and optional explicit port 443, and rejects user info, queries,
+fragments, control characters and whitespace. `allowed_hosts` is a non-empty,
+duplicate-free set of valid lowercase hostnames and must contain the base
+host. The configured route and its provider secret are loaded before readiness
+but never appear in responses or events.
+
+Both socket paths are absolute, distinct, at most 256 bytes, and cannot contain
+`.`/`..` traversal segments or doubled separators. The direct control-socket
+parent must already exist as a non-symlink directory owned by the effective
+user with exact mode `0700`. A pre-existing path at the control socket is never
+deleted: startup fails closed unless this process creates that inode. Binding
+uses a restrictive process umask, then sets and verifies owner-only mode `0600`
+before readiness. Shutdown removes only the verified server-owned socket
+inode.
+
 ### Provider route pinning
 
 Startup configuration defines named routes. Each route contains an exact HTTPS
@@ -172,16 +268,39 @@ The accepted Python baseline establishes these concrete defaults:
 | Request quota | Grant-provided positive integer |
 | Output ceiling | Grant-provided positive integer |
 | Grant lifetime | Grant-provided monotonic TTL |
+| Active control connections | 32; excess accepted connections close without queueing |
+| Control listener backlog | 64 |
+| Control request frame | 16 KiB excluding the terminating LF |
+| Control response frame | 4 KiB including the terminating LF |
+| Control operation deadline | 2 seconds per connection using one absolute monotonic deadline |
+| Live grants | 1,024; expired grants are pruned before capacity admission |
+| Grant TTL | 1–86,400,000 milliseconds |
+| Request quota | 1–4,096 |
+| Output ceiling | 1–131,072 tokens |
+| Configuration file | 64 KiB |
+| Socket path | 256 bytes |
+| Provider secret file | 1–8,192 raw bytes |
+| Control secret file | 64 lowercase hex characters plus one optional LF |
+| Graceful shutdown | 5 seconds |
 
-Stories #22–#24 add finite control limits, grant-count limits and a configured
-SIGTERM grace period. Saturation rejects or closes excess work instead of
-starting unbounded tasks. SIGTERM stops readiness and new authority, bounds
-in-flight work, removes both socket files and exits without durable state.
+Story #22 implements the control-side limits above and the five-second SIGTERM
+grace period; Stories #23–#24 add the finite data-plane values and container
+restart/volume checks. Saturation rejects or closes excess work instead of
+starting unbounded tasks. A shutdown flag rejects already-accepted authority
+operations with `not_ready`, stops acceptance, waits for active connection
+guards up to the deadline, removes server-owned socket files and exits without
+durable state. A worker that cannot finish by the deadline is forced out when
+the process exits; the shutdown event records the remaining active count.
 
-Operational events contain event name, outcome, bounded counts/reason codes and
-generic limit identities only. They never include prompts, response bodies,
-provider secrets, run tokens, authorization headers or complete malformed
-inputs.
+Operational events are single-line JSON written to stderr. Their allowed
+names are `gateway_ready`, `gateway_not_ready`, `control_request`,
+`control_connection`, `control_saturation` and `control_shutdown`. They contain
+event name, outcome, recognized fixed operation, bounded counts and fixed
+reason codes only. They never include prompts, response bodies, provider
+secrets, control/run tokens, grant identifiers, routes, models,
+authorization headers or complete invalid inputs. Invalid startup
+configuration emits exactly a bounded `gateway_not_ready` reason and exits
+nonzero before binding authority.
 
 ### Java integration and runtime selection
 

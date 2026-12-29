@@ -4,7 +4,8 @@
 
 - **Epic ID**: #20 — Migrate the scoped model gateway to a hardened Rust Docker
   service
-- **Status**: Accepted baseline; Story #21 implemented, Stories #22–#27 pending
+- **Status**: Accepted baseline; Stories #21–#22 implemented, Stories #23–#27
+  pending
 - **Related**: [requirements.md](requirements.md), [design.md](design.md)
 
 ## Delivery principles
@@ -97,37 +98,42 @@ Required evidence:
 **Depends:** #21<br>
 **Rollback impact:** none; no production path selects Rust yet.
 
-- [ ] Add the Rust workspace/crate and library/application boundaries.
-- [ ] Load named provider routes and provider/control secrets from startup
+- [x] Add the Rust workspace/crate and library/application boundaries.
+- [x] Load named provider routes and provider/control secrets from startup
   configuration or secret files.
-- [ ] Reject missing, duplicate, ambiguous, non-HTTPS or non-allowlisted route
+- [x] Reject missing, duplicate, ambiguous, non-HTTPS or non-allowlisted route
   configuration before readiness.
-- [ ] Implement a controller-only Unix socket with versioned health, grant
+- [x] Implement a controller-only Unix socket with versioned health, grant
   create and grant revoke operations.
-- [ ] Bind every grant to one route, model, monotonic deadline, maximum request
+- [x] Bind every grant to one route, model, monotonic deadline, maximum request
   count and output ceiling.
-- [ ] Generate cryptographically strong identifiers/run tokens and compare
+- [x] Generate cryptographically strong identifiers/run tokens and compare
   credentials without timing leakage.
-- [ ] Bound control connections, request bytes, grants and operation duration.
-- [ ] Make create/revoke/quota/expiry updates atomic and ephemeral.
-- [ ] Emit generic structured events with no secret, token or sensitive input.
-- [ ] Add deterministic unit/property-style tests for accepted authority,
+- [x] Bound control connections, request bytes, grants and operation duration.
+- [x] Make create/revoke/quota/expiry updates atomic and ephemeral.
+- [x] Emit generic structured events with no secret, token or sensitive input.
+- [x] Add deterministic unit/property-style tests for accepted authority,
   malformed input, concurrency, expiry, duplicate/unknown identifiers and
   redaction.
-- [ ] Document the control protocol and fail-closed behavior in this SDD.
+- [x] Document the control protocol and fail-closed behavior in this SDD.
 
 **Focused verification**
 
 ```bash
-cargo fmt --check
-cargo clippy --all-targets --all-features -- -D warnings
-cargo test --all-targets
+./gradlew --no-daemon rustGatewayChecks
 ```
 
-Also inspect the control socket mode/ownership and captured structured events.
+`rustGatewayChecks` verifies `cargo`, `rustc`, `rustfmt`, and Clippy are present,
+checks formatting, runs strict offline Clippy with `-D warnings`, and executes
+all Rust targets with `--locked --offline`. The unchanged
+`autonomyReleaseGate` depends on this aggregate and the existing
+`businessValueMockTest` suite. The integration tests also inspect the real
+`0700` parent and `0600` socket ownership/mode, capture structured events, and
+exercise the compiled binary with SIGTERM.
 
-**Completion evidence:** focused tests, socket/configuration inspection,
-redacted event samples, control protocol delta and PR linked to Epic #20.
+**Completion evidence:** standard-library-only crate and example config,
+deterministic unit/socket/restart/shutdown/redaction tests, exact-head Gradle
+evidence, control protocol delta and PR linked to Epic #20.
 
 **Rollback impact:** deleting/stopping the new service has no durable state or
 production-path effect.

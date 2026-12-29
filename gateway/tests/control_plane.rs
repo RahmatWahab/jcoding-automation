@@ -159,18 +159,23 @@ fn start_server(
     (running, authority, capture)
 }
 
-fn send_request(socket: &Path, request: &str) -> String {
+fn send_raw(socket: &Path, payload: &[u8]) -> String {
     let mut stream = UnixStream::connect(socket).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
-    stream.write_all(request.as_bytes()).unwrap();
-    stream.write_all(b"\n").unwrap();
+    stream.write_all(payload).unwrap();
     stream.shutdown(std::net::Shutdown::Write).unwrap();
     let mut response = String::new();
     stream.read_to_string(&mut response).unwrap();
     assert!(response.ends_with('\n'));
     response
+}
+
+fn send_request(socket: &Path, request: &str) -> String {
+    let mut payload = request.as_bytes().to_vec();
+    payload.push(b'\n');
+    send_raw(socket, &payload)
 }
 
 fn parse_response(response: &str) -> JsonValue {
@@ -388,11 +393,28 @@ fn malformed_and_out_of_contract_requests_allocate_no_authority() {
             "invalid_limit",
         ),
         (
+            create_request(valid_token, &"r".repeat(65), "model-a", 1, 1, 1),
+            "invalid_route",
+        ),
+        (
+            create_request(
+                valid_token,
+                "primary",
+                &"m".repeat(jcoding_gateway::grants::MAX_MODEL_BYTES + 1),
+                1,
+                1,
+                1,
+            ),
+            "invalid_model",
+        ),
+        (
             create_request(valid_token, "primary", "model-a", 1, 1, 131_073),
             "invalid_limit",
         ),
         (
-            r#"{"version":1,"operation":"create","control_token":"ab","route":"primary","model":"model-a","ttl_ms":1,"max_requests":true,"max_output_tokens":1}"#.to_owned(),
+            format!(
+                "{{\"version\":1,\"operation\":\"create\",\"control_token\":\"{valid_token}\",\"route\":\"primary\",\"model\":\"model-a\",\"ttl_ms\":1,\"max_requests\":true,\"max_output_tokens\":1}}"
+            ),
             "invalid_request",
         ),
         (
@@ -406,6 +428,36 @@ fn malformed_and_out_of_contract_requests_allocate_no_authority() {
         assert_eq!(response_code(&response), expected, "request: {request}");
         assert_eq!(authority.lock().unwrap().active_grant_count(), 0);
     }
+
+    let health = r#"{"version":1,"operation":"health"}"#;
+    let padded_health = format!(
+        "{health}{}",
+        " ".repeat(jcoding_gateway::protocol::MAX_CONTROL_REQUEST_BYTES - health.len())
+    );
+    let response = send_request(&fixture.control_socket, &padded_health);
+    assert_eq!(
+        object_field(&parse_response(&response), "ok").to_json(),
+        "true"
+    );
+
+    let trailing = format!("{health}\n{{}}");
+    let response = send_raw(&fixture.control_socket, trailing.as_bytes());
+    assert_eq!(response_code(&response), "invalid_request");
+
+    let response = send_raw(&fixture.control_socket, health.as_bytes());
+    assert_eq!(response_code(&response), "invalid_request");
+
+    let config = fixture.load();
+    let shutdown_requested = AtomicBool::new(true);
+    let result = jcoding_gateway::protocol::handle_frame(
+        create_request(valid_token, "primary", "model-a", 1, 1, 1).as_bytes(),
+        &config,
+        &authority,
+        &shutdown_requested,
+    );
+    let response = json::parse(std::str::from_utf8(result.body()).unwrap()).unwrap();
+    assert_eq!(string_field(&response, "code"), "not_ready");
+    assert_eq!(authority.lock().unwrap().active_grant_count(), 0);
 
     let oversized = "x".repeat(jcoding_gateway::protocol::MAX_CONTROL_REQUEST_BYTES + 1);
     let response = send_request(&fixture.control_socket, &oversized);
@@ -599,6 +651,31 @@ fn stale_socket_is_preserved_and_connection_capacity_is_bounded() {
     assert!(capture
         .contents()
         .contains("\"event\":\"control_saturation\""));
+}
+
+#[test]
+fn incomplete_control_connection_is_bounded_and_reaped() {
+    let fixture = Fixture::new();
+    let (running, _authority, capture) =
+        start_server(&fixture, Arc::new(MonotonicClock::new()), None);
+
+    let mut stream = UnixStream::connect(&fixture.control_socket).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    stream.write_all(b"{\"version\":1").unwrap();
+    let started = Instant::now();
+    let mut byte = [0_u8; 1];
+    assert_eq!(stream.read(&mut byte).unwrap(), 0);
+    assert!(started.elapsed() < Duration::from_secs(3));
+    drop(stream);
+
+    running.request_shutdown();
+    let summary = running.wait().unwrap();
+    assert_eq!(summary.remaining_connections(), 0);
+    assert!(capture
+        .contents()
+        .contains("\"reason\":\"operation_timeout\""));
 }
 
 #[test]

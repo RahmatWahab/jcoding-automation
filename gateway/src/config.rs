@@ -143,7 +143,7 @@ pub(crate) fn validate_control_parent(socket: &Path) -> Result<(), ConfigError> 
     if metadata.uid() != sys::effective_uid() {
         return Err(ConfigError::new("control_parent_owner_mismatch"));
     }
-    if metadata.permissions().mode() & 0o777 != 0o700 {
+    if metadata.permissions().mode() & 0o7777 != 0o700 {
         return Err(ConfigError::new("control_parent_mode_invalid"));
     }
     Ok(())
@@ -484,6 +484,15 @@ mod tests {
         );
 
         fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o1700)).unwrap();
+        assert_eq!(
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
+            "control_parent_mode_invalid"
+        );
+        fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
         let linked_parent = directory.path().join("linked-parent");
         std::os::unix::fs::symlink(directory.path(), &linked_parent).unwrap();
         let linked_socket = linked_parent.join("control.sock");
@@ -545,6 +554,22 @@ mod tests {
                 .reason_code(),
             "route_base_host_not_allowed"
         );
+
+        fs::write(
+            &config_path,
+            valid.replace(
+                r#""allowed_hosts": ["api.example.invalid"]"#,
+                r#""allowed_hosts": ["api.example.invalid", "api.example.invalid"]"#,
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
+            "route_allowed_hosts_invalid"
+        );
     }
 
     #[test]
@@ -577,6 +602,20 @@ mod tests {
                 .unwrap()
                 .reason_code(),
             "configuration_unknown_field"
+        );
+
+        let missing_field = valid
+            .lines()
+            .filter(|line| !line.contains("\"data_socket\""))
+            .collect::<Vec<_>>()
+            .join("\n");
+        fs::write(&config_path, missing_field).unwrap();
+        assert_eq!(
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
+            "configuration_missing_field"
         );
 
         fs::write(
@@ -621,6 +660,19 @@ mod tests {
 
         fs::write(directory.path().join("provider-key"), b"").unwrap();
         fs::write(directory.path().join("control-token"), "a".repeat(64)).unwrap();
+        assert_eq!(
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
+            "provider_secret_invalid"
+        );
+
+        fs::write(
+            directory.path().join("provider-key"),
+            vec![b'x'; super::MAX_PROVIDER_SECRET_BYTES + 1],
+        )
+        .unwrap();
         assert_eq!(
             GatewayConfig::load(&config_path)
                 .err()

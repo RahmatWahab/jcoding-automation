@@ -1,6 +1,6 @@
 # Spec: Rust Containerized Scoped Model Gateway
 
-Status: Accepted baseline
+Status: Accepted baseline; Stories #21 and #22 implemented
 
 This specification defines the migration of the controller-side scoped model
 gateway from a per-run Python process to a long-lived, hardened Rust container.
@@ -40,6 +40,35 @@ contract fixture set for both implementations:
 
 Story #23 must consume the same fixture set rather than copying expected values
 into a Rust-only interpretation.
+
+## Story #22 control-plane implementation
+
+Story #22 adds the standard-library-only Rust package under `gateway/`. It is
+an additive control-plane service; no Java runtime path selects it yet and it
+does not expose the worker-facing data socket or proxy provider traffic.
+
+- `gateway/config.example.json` defines the version-1 operator configuration:
+  separate absolute control/data socket paths, file-backed control and provider
+  secrets, and named HTTPS provider routes with exact allowed-host sets.
+- The controller-only Unix socket accepts one newline-terminated JSON request
+  per connection for version-1 `health`, `create` and `revoke` operations.
+- Grants are ephemeral in-memory authority binding one configured route,
+  model, monotonic deadline, request quota and output ceiling.
+- Invalid startup configuration emits a structured `gateway_not_ready` event
+  and exits before binding authority. The implemented service also validates
+  socket parent ownership/mode, creates an owner-only `0600` socket, bounds
+  connections/frames/time/grants, redacts operational events and performs
+  bounded SIGTERM/SIGINT cleanup.
+- `./gradlew --no-daemon rustGatewayChecks` runs the toolchain preflight,
+  formatter check, strict offline Clippy and focused Cargo tests. The existing
+  `autonomyReleaseGate` depends on both that aggregate and the
+  `businessValueMockTest` suite, so the unchanged required workflow executes
+  both surfaces.
+
+The exact wire contract, configuration fields, finite limits and failure
+semantics are recorded in `design.md`; Story #22's verification evidence is
+tracked in `tasks.md`. The control plane consumes no provider, DNS, TCP,
+database or production credential.
 
 ## Baseline behavior note
 
