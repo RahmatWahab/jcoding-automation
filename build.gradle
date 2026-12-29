@@ -88,6 +88,7 @@ tasks.register("businessValueMockTest", Test) {
         includeTestsMatching "com.jcoding.workflow.PreflightSupervisorIntegrationTest"
         includeTestsMatching "com.jcoding.workflow.GitHubWorkerOrchestrationMockTest"
         includeTestsMatching "com.jcoding.workflow.PreflightRecoveryTest"
+        includeTestsMatching "com.jcoding.workflow.ModelGatewayContractTest"
         includeTestsMatching "com.jcoding.github.GitHubTest"
         includeTestsMatching "com.jcoding.state.StateStoreTest"
     }

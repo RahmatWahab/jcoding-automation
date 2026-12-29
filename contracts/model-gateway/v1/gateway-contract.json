@@ -1,0 +1,1126 @@
+{
+  "schema": "jcoding.model-gateway.contract",
+  "version": 1,
+  "description": "Observable worker-facing contract for the scoped model gateway. The Python oracle in story #21 and the Rust data plane in story #23 consume this same fixture set.",
+  "provider_route": {
+    "base_url": "https://api.openai.com/v1",
+    "allowed_hosts": [
+      "api.openai.com"
+    ]
+  },
+  "credentials": {
+    "run_token": "contract-run-token-42f5c9a1",
+    "provider_secret": "contract-provider-secret-8d3e7b2c",
+    "model": "gpt-contract-v1"
+  },
+  "redaction": {
+    "must_not_appear_in_responses_or_logs": [
+      "contract-provider-secret-8d3e7b2c",
+      "contract-run-token-42f5c9a1"
+    ]
+  },
+  "origin_cases": [
+    {
+      "id": "allowlisted-https-origin",
+      "base_url": "https://api.openai.com/v1",
+      "allowed_hosts": [
+        "api.openai.com"
+      ],
+      "accepted": true
+    },
+    {
+      "id": "host-not-in-route-allowlist",
+      "base_url": "https://api.openai.com.evil.test/v1",
+      "allowed_hosts": [
+        "api.openai.com"
+      ],
+      "accepted": false
+    },
+    {
+      "id": "plain-http-origin",
+      "base_url": "http://api.openai.com/v1",
+      "allowed_hosts": [
+        "api.openai.com"
+      ],
+      "accepted": false
+    },
+    {
+      "id": "origin-with-user-info",
+      "base_url": "https://worker@api.openai.com/v1",
+      "allowed_hosts": [
+        "api.openai.com"
+      ],
+      "accepted": false
+    },
+    {
+      "id": "origin-with-query",
+      "base_url": "https://api.openai.com/v1?target=other",
+      "allowed_hosts": [
+        "api.openai.com"
+      ],
+      "accepted": false
+    },
+    {
+      "id": "origin-with-fragment",
+      "base_url": "https://api.openai.com/v1#other",
+      "allowed_hosts": [
+        "api.openai.com"
+      ],
+      "accepted": false
+    }
+  ],
+  "resolver_cases": [
+    {
+      "id": "all-public-addresses",
+      "addresses": [
+        "93.184.216.34",
+        "2606:2800:220:1:248:1893:25c8:1946"
+      ],
+      "accepted": true
+    },
+    {
+      "id": "empty-resolution",
+      "addresses": [],
+      "accepted": false
+    },
+    {
+      "id": "loopback-address",
+      "addresses": [
+        "127.0.0.1"
+      ],
+      "accepted": false
+    },
+    {
+      "id": "private-address",
+      "addresses": [
+        "10.0.0.8"
+      ],
+      "accepted": false
+    },
+    {
+      "id": "link-local-metadata-address",
+      "addresses": [
+        "169.254.169.254"
+      ],
+      "accepted": false
+    },
+    {
+      "id": "mixed-public-and-private-resolution",
+      "addresses": [
+        "93.184.216.34",
+        "192.168.1.20"
+      ],
+      "accepted": false
+    }
+  ],
+  "production_entrypoint_cases": [
+    {
+      "id": "valid-production-startup-rejects-wrong-token-without-provider-call",
+      "base_url": "https://provider.example/v1",
+      "allowed_hosts": [
+        "provider.example"
+      ],
+      "accepted_startup": true
+    },
+    {
+      "id": "non-https-production-origin-fails-closed-before-socket-readiness",
+      "base_url": "http://provider.example/v1",
+      "allowed_hosts": [
+        "provider.example"
+      ],
+      "accepted_startup": false
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "responses-json-transforms-scope-and-isolates-headers",
+      "grant": {
+        "ttl_ms": 10000,
+        "max_requests": 2,
+        "max_output_tokens": 64
+      },
+      "upstream_responses": [
+        {
+          "status": 200,
+          "content_type": "application/json",
+          "headers": {
+            "Set-Cookie": "provider-cookie=must-not-forward",
+            "X-Provider-Secret": "contract-provider-secret-8d3e7b2c",
+            "X-Provider-Only": "must-not-forward"
+          },
+          "chunks": [
+            "{\"id\":\"resp_1\",\"status\":\"completed\"}"
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "id": "valid-responses-json",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json",
+            "Accept": "text/plain",
+            "Cookie": "worker-cookie=must-not-forward",
+            "X-Worker-Header": "must-not-forward"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "hello",
+            "max_output_tokens": 512,
+            "store": true,
+            "background": true,
+            "tools": [
+              {
+                "type": "function",
+                "name": "read_file"
+              },
+              {
+                "type": "custom",
+                "name": "patch_file"
+              }
+            ]
+          },
+          "expect": {
+            "status": 200,
+            "content_type": "application/json",
+            "connection": "close",
+            "body_equals": "{\"id\":\"resp_1\",\"status\":\"completed\"}",
+            "response_headers_absent": [
+              "set-cookie",
+              "x-provider-secret",
+              "x-provider-only",
+              "location"
+            ],
+            "upstream_attempts": 1,
+            "upstream_request": {
+              "path": "/v1/responses",
+              "json": {
+                "model": "gpt-contract-v1",
+                "input": "hello",
+                "max_output_tokens": 64,
+                "store": false,
+                "tools": [
+                  {
+                    "type": "function",
+                    "name": "read_file"
+                  },
+                  {
+                    "type": "custom",
+                    "name": "patch_file"
+                  }
+                ]
+              },
+              "headers": {
+                "authorization": "Bearer contract-provider-secret-8d3e7b2c",
+                "content-type": "application/json",
+                "accept": "text/event-stream, application/json"
+              },
+              "headers_absent": [
+                "cookie",
+                "x-worker-header"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "responses-compact-preserves-store-false-and-scope-restrictions",
+      "grant": {
+        "ttl_ms": 10000,
+        "max_requests": 2,
+        "max_output_tokens": 64
+      },
+      "upstream_responses": [
+        {
+          "status": 200,
+          "content_type": "application/json",
+          "chunks": [
+            "{\"id\":\"cmp_1\",\"object\":\"response.compaction\"}"
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "id": "compact-store-false-is-forwarded",
+          "path": "/v1/responses/compact",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "compact this",
+            "store": false,
+            "max_output_tokens": 512
+          },
+          "expect": {
+            "status": 200,
+            "content_type": "application/json",
+            "body_equals": "{\"id\":\"cmp_1\",\"object\":\"response.compaction\"}",
+            "upstream_attempts": 1,
+            "upstream_request": {
+              "path": "/v1/responses/compact",
+              "json": {
+                "model": "gpt-contract-v1",
+                "input": "compact this",
+                "store": false,
+                "max_output_tokens": 512
+              }
+            }
+          }
+        },
+        {
+          "id": "compact-hosted-tool-rejected",
+          "path": "/v1/responses/compact",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "compact this",
+            "store": false,
+            "tools": [
+              {
+                "type": "web_search"
+              }
+            ]
+          },
+          "expect": {
+            "status": 400,
+            "content_type": "text/html",
+            "body_contains": "Invalid scoped model request",
+            "upstream_attempts": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "responses-streaming-sse-is-flushed-without-buffering",
+      "grant": {
+        "ttl_ms": 10000,
+        "max_requests": 1,
+        "max_output_tokens": 32
+      },
+      "upstream_responses": [
+        {
+          "status": 200,
+          "content_type": "text/event-stream",
+          "hold_after_chunks": 1,
+          "chunks": [
+            "data: {\"type\":\"response.created\"}\n\n",
+            "data: {\"type\":\"response.output_text.delta\",\"delta\":\"OK\"}\n\n",
+            "data: {\"type\":\"response.completed\"}\n\n"
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "id": "streamed-sse",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "stream",
+            "stream": true,
+            "store": true
+          },
+          "expect": {
+            "status": 200,
+            "content_type": "text/event-stream",
+            "connection": "close",
+            "first_body_contains": "response.created",
+            "body_equals": "data: {\"type\":\"response.created\"}\n\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"OK\"}\n\ndata: {\"type\":\"response.completed\"}\n\n",
+            "upstream_attempts": 1,
+            "upstream_request": {
+              "path": "/v1/responses",
+              "json": {
+                "model": "gpt-contract-v1",
+                "input": "stream",
+                "stream": true,
+                "store": false,
+                "max_output_tokens": 32
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "authentication-failures-do-not-consume-quota",
+      "grant": {
+        "ttl_ms": 10000,
+        "max_requests": 1,
+        "max_output_tokens": 32
+      },
+      "upstream_responses": [
+        {
+          "status": 200,
+          "content_type": "application/json",
+          "chunks": [
+            "{\"ok\":true}"
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "id": "missing-run-token",
+          "path": "/v1/responses",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "hello"
+          },
+          "expect": {
+            "status": 401,
+            "content_type": "text/html",
+            "body_contains": "Run credential required",
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "wrong-run-token",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer wrong-token",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "hello"
+          },
+          "expect": {
+            "status": 401,
+            "content_type": "text/html",
+            "body_contains": "Run credential required",
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "valid-run-token-after-auth-failures",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "hello"
+          },
+          "expect": {
+            "status": 200,
+            "content_type": "application/json",
+            "body_equals": "{\"ok\":true}",
+            "upstream_attempts": 1,
+            "upstream_request": {
+              "path": "/v1/responses",
+              "json": {
+                "model": "gpt-contract-v1",
+                "input": "hello",
+                "max_output_tokens": 32,
+                "store": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "unsupported-operations-rejected-before-auth-or-provider",
+      "grant": {
+        "ttl_ms": 10000,
+        "max_requests": 1,
+        "max_output_tokens": 32
+      },
+      "upstream_responses": [],
+      "requests": [
+        {
+          "id": "unsupported-route-before-auth",
+          "path": "/v1/models",
+          "headers": {
+            "Authorization": "Bearer wrong-token",
+            "Content-Type": "application/json"
+          },
+          "json": {},
+          "expect": {
+            "status": 403,
+            "content_type": "text/html",
+            "body_contains": "Operation outside run scope",
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "non-data-route",
+          "path": "/admin/grants",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {},
+          "expect": {
+            "status": 403,
+            "content_type": "text/html",
+            "body_contains": "Operation outside run scope",
+            "upstream_attempts": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "model-tool-media-and-inline-boundary",
+      "grant": {
+        "ttl_ms": 10000,
+        "max_requests": 1,
+        "max_output_tokens": 64
+      },
+      "upstream_responses": [
+        {
+          "status": 200,
+          "content_type": "application/json",
+          "chunks": [
+            "{\"ok\":true}"
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "id": "wrong-model",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "another-model",
+            "input": "hello"
+          },
+          "expect": {
+            "status": 400,
+            "body_contains": "Invalid scoped model request",
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "hosted-web-search-tool",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "search",
+            "tools": [
+              {
+                "type": "web_search"
+              }
+            ]
+          },
+          "expect": {
+            "status": 400,
+            "body_contains": "Invalid scoped model request",
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "malformed-tool-entry",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "tool",
+            "tools": [
+              "not-an-object"
+            ]
+          },
+          "expect": {
+            "status": 400,
+            "body_contains": "Invalid scoped model request",
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "remote-image-media",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_image",
+                    "image_url": "https://example.invalid/image.png"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "status": 400,
+            "body_contains": "Invalid scoped model request",
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "remote-nested-file-media",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": {
+              "parts": [
+                {
+                  "file_url": "https://example.invalid/document.pdf"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "status": 400,
+            "body_contains": "Invalid scoped model request",
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "inline-data-media-and-allowed-tools",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": [
+              {
+                "role": "user",
+                "content": [
+                  {
+                    "type": "input_image",
+                    "image_url": "data:image/png;base64,AA=="
+                  }
+                ]
+              }
+            ],
+            "tools": [
+              {
+                "type": "function",
+                "name": "read_file"
+              },
+              {
+                "type": "custom",
+                "name": "patch_file"
+              }
+            ]
+          },
+          "expect": {
+            "status": 200,
+            "content_type": "application/json",
+            "body_equals": "{\"ok\":true}",
+            "upstream_attempts": 1,
+            "upstream_request": {
+              "path": "/v1/responses",
+              "json": {
+                "model": "gpt-contract-v1",
+                "input": [
+                  {
+                    "role": "user",
+                    "content": [
+                      {
+                        "type": "input_image",
+                        "image_url": "data:image/png;base64,AA=="
+                      }
+                    ]
+                  }
+                ],
+                "tools": [
+                  {
+                    "type": "function",
+                    "name": "read_file"
+                  },
+                  {
+                    "type": "custom",
+                    "name": "patch_file"
+                  }
+                ],
+                "max_output_tokens": 64,
+                "store": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "output-ceiling-validation-does-not-consume-quota",
+      "grant": {
+        "ttl_ms": 10000,
+        "max_requests": 1,
+        "max_output_tokens": 64
+      },
+      "upstream_responses": [
+        {
+          "status": 200,
+          "content_type": "application/json",
+          "chunks": [
+            "{\"ok\":true}"
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "id": "zero-output",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "hello",
+            "max_output_tokens": 0
+          },
+          "expect": {
+            "status": 400,
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "negative-output",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "hello",
+            "max_output_tokens": -1
+          },
+          "expect": {
+            "status": 400,
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "boolean-output",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "hello",
+            "max_output_tokens": true
+          },
+          "expect": {
+            "status": 400,
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "string-output",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "hello",
+            "max_output_tokens": "10"
+          },
+          "expect": {
+            "status": 400,
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "smaller-valid-output-ceiling",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "hello",
+            "max_output_tokens": 17
+          },
+          "expect": {
+            "status": 200,
+            "content_type": "application/json",
+            "body_equals": "{\"ok\":true}",
+            "upstream_attempts": 1,
+            "upstream_request": {
+              "path": "/v1/responses",
+              "json": {
+                "model": "gpt-contract-v1",
+                "input": "hello",
+                "max_output_tokens": 17,
+                "store": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "malformed-json-and-framing-rejected-before-valid-chunked-request",
+      "grant": {
+        "ttl_ms": 10000,
+        "max_requests": 1,
+        "max_output_tokens": 32
+      },
+      "upstream_responses": [
+        {
+          "status": 200,
+          "content_type": "application/json",
+          "chunks": [
+            "{\"ok\":true}"
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "id": "malformed-json-body",
+          "raw_body": "not-json",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "expect": {
+            "status": 400,
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "unsupported-transfer-encoding",
+          "raw": "POST /v1/responses HTTP/1.0\r\nHost: localhost\r\nAuthorization: Bearer contract-run-token-42f5c9a1\r\nTransfer-Encoding: gzip\r\nContent-Length: 2\r\n\r\n{}",
+          "expect": {
+            "status": 400,
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "chunked-with-content-length-is-ambiguous",
+          "raw": "POST /v1/responses HTTP/1.0\r\nHost: localhost\r\nAuthorization: Bearer contract-run-token-42f5c9a1\r\nTransfer-Encoding: chunked\r\nContent-Length: 2\r\n\r\n{}",
+          "expect": {
+            "status": 400,
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "missing-content-length",
+          "raw": "POST /v1/responses HTTP/1.0\r\nHost: localhost\r\nAuthorization: Bearer contract-run-token-42f5c9a1\r\n\r\n",
+          "expect": {
+            "status": 400,
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "declared-body-over-eight-megabytes",
+          "raw": "POST /v1/responses HTTP/1.0\r\nHost: localhost\r\nAuthorization: Bearer contract-run-token-42f5c9a1\r\nContent-Length: 8388609\r\n\r\n",
+          "expect": {
+            "status": 400,
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "invalid-chunk-size",
+          "raw": "POST /v1/responses HTTP/1.0\r\nHost: localhost\r\nAuthorization: Bearer contract-run-token-42f5c9a1\r\nTransfer-Encoding: chunked\r\n\r\nZ\r\n{}\r\n0\r\n\r\n",
+          "expect": {
+            "status": 400,
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "chunked-trailers-unsupported",
+          "raw": "POST /v1/responses HTTP/1.0\r\nHost: localhost\r\nAuthorization: Bearer contract-run-token-42f5c9a1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX-Trailer: forbidden\r\n\r\n",
+          "expect": {
+            "status": 400,
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "incomplete-content-length-body",
+          "raw": "POST /v1/responses HTTP/1.0\r\nHost: localhost\r\nAuthorization: Bearer contract-run-token-42f5c9a1\r\nContent-Length: 2\r\n\r\n{",
+          "half_close": true,
+          "expect": {
+            "status": 400,
+            "upstream_attempts": 0
+          }
+        },
+        {
+          "id": "valid-chunked-request-after-rejections",
+          "framing": "chunked",
+          "chunk_boundaries": [
+            18,
+            35
+          ],
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "chunked request"
+          },
+          "expect": {
+            "status": 200,
+            "content_type": "application/json",
+            "body_equals": "{\"ok\":true}",
+            "upstream_attempts": 1,
+            "upstream_request": {
+              "path": "/v1/responses",
+              "json": {
+                "model": "gpt-contract-v1",
+                "input": "chunked request",
+                "max_output_tokens": 32,
+                "store": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "request-quota-is-atomic-and-enforced",
+      "grant": {
+        "ttl_ms": 10000,
+        "max_requests": 2,
+        "max_output_tokens": 32
+      },
+      "upstream_responses": [
+        {
+          "status": 200,
+          "content_type": "application/json",
+          "chunks": [
+            "{\"number\":1}"
+          ]
+        },
+        {
+          "status": 200,
+          "content_type": "application/json",
+          "chunks": [
+            "{\"number\":2}"
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "id": "quota-request-1",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "one"
+          },
+          "expect": {
+            "status": 200,
+            "body_equals": "{\"number\":1}",
+            "upstream_attempts": 1
+          }
+        },
+        {
+          "id": "quota-request-2",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "two"
+          },
+          "expect": {
+            "status": 200,
+            "body_equals": "{\"number\":2}",
+            "upstream_attempts": 2
+          }
+        },
+        {
+          "id": "quota-request-3-rejected",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "three"
+          },
+          "expect": {
+            "status": 429,
+            "content_type": "text/html",
+            "body_contains": "Run grant exhausted or expired",
+            "upstream_attempts": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "dispatched-redirect-is-forbidden-and-consumes-quota",
+      "grant": {
+        "ttl_ms": 10000,
+        "max_requests": 1,
+        "max_output_tokens": 32
+      },
+      "upstream_responses": [
+        {
+          "status": 302,
+          "content_type": "text/plain",
+          "headers": {
+            "Location": "https://redirect.invalid/elsewhere"
+          },
+          "chunks": [
+            "redirect"
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "id": "redirect-becomes-bad-gateway",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "redirect"
+          },
+          "expect": {
+            "status": 502,
+            "content_type": "text/html",
+            "body_contains": "Provider redirects forbidden",
+            "response_headers_absent": [
+              "location"
+            ],
+            "upstream_attempts": 1
+          }
+        },
+        {
+          "id": "redirect-attempt-consumed-quota",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "after redirect"
+          },
+          "expect": {
+            "status": 429,
+            "content_type": "text/html",
+            "body_contains": "Run grant exhausted or expired",
+            "upstream_attempts": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "uncertain-upstream-connection-failure-consumes-quota",
+      "grant": {
+        "ttl_ms": 10000,
+        "max_requests": 1,
+        "max_output_tokens": 32
+      },
+      "upstream_responses": [
+        {
+          "kind": "disconnect"
+        }
+      ],
+      "requests": [
+        {
+          "id": "upstream-disconnect-closes-client",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "disconnect"
+          },
+          "expect": {
+            "transport_closed": true,
+            "upstream_attempts": 1
+          }
+        },
+        {
+          "id": "disconnect-consumed-quota",
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "after disconnect"
+          },
+          "expect": {
+            "status": 429,
+            "content_type": "text/html",
+            "body_contains": "Run grant exhausted or expired",
+            "upstream_attempts": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "expired-grant-rejected-without-provider-call",
+      "grant": {
+        "ttl_ms": 10000,
+        "max_requests": 2,
+        "max_output_tokens": 32
+      },
+      "upstream_responses": [],
+      "requests": [
+        {
+          "id": "expired-before-request",
+          "advance_clock_ms": 10001,
+          "path": "/v1/responses",
+          "headers": {
+            "Authorization": "Bearer contract-run-token-42f5c9a1",
+            "Content-Type": "application/json"
+          },
+          "json": {
+            "model": "gpt-contract-v1",
+            "input": "too late"
+          },
+          "expect": {
+            "status": 429,
+            "content_type": "text/html",
+            "body_contains": "Run grant exhausted or expired",
+            "upstream_attempts": 0
+          }
+        }
+      ]
+    }
+  ]
+}
