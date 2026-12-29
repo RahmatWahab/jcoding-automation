@@ -44,6 +44,10 @@ tasks.register("businessValueMockTest", Test) {
     description = "Offline business-value and focused mock regression scenarios"
     group = "verification"
     useJUnitPlatform()
+    inputs.files(
+            "contracts/model-gateway/v1/gateway-contract.json",
+            "scripts/tests/model_gateway_contract.py",
+            "src/main/resources/isolation/model_gateway.py")
     def offlineBin = file("scripts/tests/offline-bin").absolutePath
     def isolatedGitConfig = file("${buildDir}/offline-business-test.gitconfig")
     environment "PATH", offlineBin + File.pathSeparator + (System.getenv("PATH") ?: "")
@@ -88,6 +92,7 @@ tasks.register("businessValueMockTest", Test) {
         includeTestsMatching "com.jcoding.workflow.PreflightSupervisorIntegrationTest"
         includeTestsMatching "com.jcoding.workflow.GitHubWorkerOrchestrationMockTest"
         includeTestsMatching "com.jcoding.workflow.PreflightRecoveryTest"
+        includeTestsMatching "com.jcoding.workflow.ModelGatewayContractTest"
         includeTestsMatching "com.jcoding.github.GitHubTest"
         includeTestsMatching "com.jcoding.state.StateStoreTest"
     }
