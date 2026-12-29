@@ -1,5 +1,5 @@
-use std::fmt::Write as _;
 use std::fmt;
+use std::fmt::Write as _;
 
 pub const MAX_JSON_DEPTH: usize = 32;
 
@@ -17,7 +17,10 @@ impl fmt::Debug for JsonValue {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Null => formatter.write_str("JsonValue::Null"),
-            Self::Bool(value) => formatter.debug_tuple("JsonValue::Bool").field(value).finish(),
+            Self::Bool(value) => formatter
+                .debug_tuple("JsonValue::Bool")
+                .field(value)
+                .finish(),
             Self::Number(value) => formatter
                 .debug_tuple("JsonValue::Number")
                 .field(value)
@@ -52,11 +55,7 @@ impl JsonValue {
 
     pub fn as_i64(&self) -> Option<i64> {
         match self {
-            Self::Number(raw)
-                if !raw
-                    .bytes()
-                    .any(|byte| matches!(byte, b'.' | b'e' | b'E')) =>
-            {
+            Self::Number(raw) if !raw.bytes().any(|byte| matches!(byte, b'.' | b'e' | b'E')) => {
                 raw.parse().ok()
             }
             _ => None,
@@ -156,7 +155,10 @@ struct Parser<'a> {
 
 impl Parser<'_> {
     fn parse_value(&mut self, depth: usize) -> Result<JsonValue, JsonError> {
-        let byte = *self.bytes.get(self.position).ok_or(JsonError::UnexpectedEnd)?;
+        let byte = *self
+            .bytes
+            .get(self.position)
+            .ok_or(JsonError::UnexpectedEnd)?;
         match byte {
             b'n' => {
                 self.expect_literal(b"null")?;
@@ -245,7 +247,10 @@ impl Parser<'_> {
         }
         let mut output = String::new();
         loop {
-            let byte = *self.bytes.get(self.position).ok_or(JsonError::UnexpectedEnd)?;
+            let byte = *self
+                .bytes
+                .get(self.position)
+                .ok_or(JsonError::UnexpectedEnd)?;
             match byte {
                 b'"' => {
                     self.position += 1;
@@ -297,9 +302,7 @@ impl Parser<'_> {
                     if !(0xdc00..=0xdfff).contains(&second) {
                         return Err(JsonError::InvalidEscape);
                     }
-                    0x10000
-                        + ((u32::from(first) - 0xd800) << 10)
-                        + (u32::from(second) - 0xdc00)
+                    0x10000 + ((u32::from(first) - 0xd800) << 10) + (u32::from(second) - 0xdc00)
                 } else if (0xdc00..=0xdfff).contains(&first) {
                     return Err(JsonError::InvalidEscape);
                 } else {
@@ -337,19 +340,13 @@ impl Parser<'_> {
         match self.bytes.get(self.position).copied() {
             Some(b'0') => {
                 self.position += 1;
-                if matches!(
-                    self.bytes.get(self.position).copied(),
-                    Some(b'0'..=b'9')
-                ) {
+                if matches!(self.bytes.get(self.position).copied(), Some(b'0'..=b'9')) {
                     return Err(JsonError::InvalidNumber);
                 }
             }
             Some(b'1'..=b'9') => {
                 self.position += 1;
-                while matches!(
-                    self.bytes.get(self.position).copied(),
-                    Some(b'0'..=b'9')
-                ) {
+                while matches!(self.bytes.get(self.position).copied(), Some(b'0'..=b'9')) {
                     self.position += 1;
                 }
             }
@@ -358,10 +355,7 @@ impl Parser<'_> {
 
         if self.consume(b'.') {
             let fraction_start = self.position;
-            while matches!(
-                self.bytes.get(self.position).copied(),
-                Some(b'0'..=b'9')
-            ) {
+            while matches!(self.bytes.get(self.position).copied(), Some(b'0'..=b'9')) {
                 self.position += 1;
             }
             if self.position == fraction_start {
@@ -369,22 +363,13 @@ impl Parser<'_> {
             }
         }
 
-        if matches!(
-            self.bytes.get(self.position).copied(),
-            Some(b'e' | b'E')
-        ) {
+        if matches!(self.bytes.get(self.position).copied(), Some(b'e' | b'E')) {
             self.position += 1;
-            if matches!(
-                self.bytes.get(self.position).copied(),
-                Some(b'+' | b'-')
-            ) {
+            if matches!(self.bytes.get(self.position).copied(), Some(b'+' | b'-')) {
                 self.position += 1;
             }
             let exponent_start = self.position;
-            while matches!(
-                self.bytes.get(self.position).copied(),
-                Some(b'0'..=b'9')
-            ) {
+            while matches!(self.bytes.get(self.position).copied(), Some(b'0'..=b'9')) {
                 self.position += 1;
             }
             if self.position == exponent_start {
@@ -452,10 +437,7 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_keys_trailing_data_and_malformed_values() {
-        assert_eq!(
-            parse(r#"{"a":1,"a":2}"#),
-            Err(JsonError::DuplicateKey)
-        );
+        assert_eq!(parse(r#"{"a":1,"a":2}"#), Err(JsonError::DuplicateKey));
         assert_eq!(parse("{} trailing"), Err(JsonError::TrailingCharacters));
         assert_eq!(parse(r#""\ud800""#), Err(JsonError::InvalidEscape));
         assert_eq!(parse("01"), Err(JsonError::InvalidNumber));

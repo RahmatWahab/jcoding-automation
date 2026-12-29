@@ -58,11 +58,7 @@ impl EventSink {
         ));
     }
 
-    pub fn control_request(
-        &self,
-        operation: Option<ControlOperation>,
-        outcome: &'static str,
-    ) {
+    pub fn control_request(&self, operation: Option<ControlOperation>, outcome: &'static str) {
         let line = match operation {
             Some(operation) => format!(
                 "{{\"event\":\"control_request\",\"operation\":\"{}\",\"outcome\":\"{outcome}\"}}",

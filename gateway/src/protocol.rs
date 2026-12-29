@@ -123,9 +123,10 @@ fn dispatch(
     authority: &Mutex<GrantAuthority>,
     shutdown_requested: &AtomicBool,
 ) -> Result<(ControlOperation, String), Failure> {
-    let text =
-        std::str::from_utf8(frame).map_err(|_| Failure::before_operation(ErrorCode::InvalidRequest))?;
-    let root = json::parse(text).map_err(|_| Failure::before_operation(ErrorCode::InvalidRequest))?;
+    let text = std::str::from_utf8(frame)
+        .map_err(|_| Failure::before_operation(ErrorCode::InvalidRequest))?;
+    let root =
+        json::parse(text).map_err(|_| Failure::before_operation(ErrorCode::InvalidRequest))?;
     let fields = root
         .as_object()
         .ok_or_else(|| Failure::before_operation(ErrorCode::InvalidRequest))?;
@@ -165,7 +166,10 @@ fn dispatch_health(
     shutdown_requested: &AtomicBool,
 ) -> Result<(ControlOperation, String), Failure> {
     if !has_exact_fields(fields, &["version", "operation"]) {
-        return Err(Failure::after_operation(operation, ErrorCode::InvalidRequest));
+        return Err(Failure::after_operation(
+            operation,
+            ErrorCode::InvalidRequest,
+        ));
     }
     if shutdown_requested.load(Ordering::SeqCst) {
         return Err(Failure::after_operation(operation, ErrorCode::NotReady));
@@ -196,7 +200,10 @@ fn dispatch_create(
             "max_output_tokens",
         ],
     ) {
-        return Err(Failure::after_operation(operation, ErrorCode::InvalidRequest));
+        return Err(Failure::after_operation(
+            operation,
+            ErrorCode::InvalidRequest,
+        ));
     }
     if shutdown_requested.load(Ordering::SeqCst) {
         return Err(Failure::after_operation(operation, ErrorCode::NotReady));
@@ -221,7 +228,13 @@ fn dispatch_create(
     }
 
     let ttl_ms = bounded_integer_field(fields, "ttl_ms", 1, MAX_TTL_MS, operation)?;
-    let max_requests = bounded_integer_field(fields, "max_requests", 1, u64::from(MAX_REQUESTS), operation)?;
+    let max_requests = bounded_integer_field(
+        fields,
+        "max_requests",
+        1,
+        u64::from(MAX_REQUESTS),
+        operation,
+    )?;
     let max_output_tokens = bounded_integer_field(
         fields,
         "max_output_tokens",
@@ -268,7 +281,10 @@ fn dispatch_revoke(
         fields,
         &["version", "operation", "control_token", "grant_id"],
     ) {
-        return Err(Failure::after_operation(operation, ErrorCode::InvalidRequest));
+        return Err(Failure::after_operation(
+            operation,
+            ErrorCode::InvalidRequest,
+        ));
     }
     if shutdown_requested.load(Ordering::SeqCst) {
         return Err(Failure::after_operation(operation, ErrorCode::NotReady));
@@ -283,7 +299,10 @@ fn dispatch_revoke(
     let grant_id = string_field(fields, "grant_id")
         .ok_or_else(|| Failure::after_operation(operation, ErrorCode::InvalidRequest))?;
     if !is_lower_hex_16(grant_id) {
-        return Err(Failure::after_operation(operation, ErrorCode::InvalidRequest));
+        return Err(Failure::after_operation(
+            operation,
+            ErrorCode::InvalidRequest,
+        ));
     }
 
     let mut authority = authority
@@ -337,21 +356,14 @@ fn has_exact_fields(fields: &[(String, JsonValue)], expected: &[&str]) -> bool {
             .any(|name| !fields.iter().any(|(field_name, _)| field_name == name)))
 }
 
-fn field<'a>(
-    fields: &'a [(String, JsonValue)],
-    name: &str,
-) -> Option<&'a JsonValue> {
+fn field<'a>(fields: &'a [(String, JsonValue)], name: &str) -> Option<&'a JsonValue> {
     fields
         .iter()
         .find_map(|(field_name, value)| (field_name == name).then_some(value))
 }
 
-fn string_field<'a>(
-    fields: &'a [(String, JsonValue)],
-    name: &str,
-) -> Option<&'a str> {
-    field(fields, name)
-        .and_then(JsonValue::as_str)
+fn string_field<'a>(fields: &'a [(String, JsonValue)], name: &str) -> Option<&'a str> {
+    field(fields, name).and_then(JsonValue::as_str)
 }
 
 fn finish_response(body: &str) -> Vec<u8> {

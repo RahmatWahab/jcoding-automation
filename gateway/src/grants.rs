@@ -156,9 +156,7 @@ impl OsRandom {
 
 impl RandomSource for OsRandom {
     fn fill(&mut self, output: &mut [u8]) -> Result<(), RandomError> {
-        self.file
-            .read_exact(output)
-            .map_err(|_| RandomError)
+        self.file.read_exact(output).map_err(|_| RandomError)
     }
 }
 
@@ -208,8 +206,7 @@ impl GrantAuthority {
         }
 
         let now = self.clock.now_ms();
-        self.grants
-            .retain(|_, grant| now < grant.expires_at_ms);
+        self.grants.retain(|_, grant| now < grant.expires_at_ms);
         if self.grants.len() >= MAX_ACTIVE_GRANTS {
             return Err(GrantError::CapacityExhausted);
         }
@@ -253,10 +250,9 @@ impl GrantAuthority {
     }
 
     pub fn revoke(&mut self, grant_id: &str) -> Revocation {
-        self.grants.remove(grant_id).map_or(
-            Revocation::NotFound,
-            |_grant| Revocation::Revoked,
-        )
+        self.grants
+            .remove(grant_id)
+            .map_or(Revocation::NotFound, |_grant| Revocation::Revoked)
     }
 
     pub fn active_grant_count(&self) -> usize {
@@ -264,8 +260,8 @@ impl GrantAuthority {
     }
 
     pub fn reserve_token(&mut self, run_token: &str) -> Result<Reservation, ReserveError> {
-        let candidate = decode_lower_hex_32(run_token.as_bytes())
-            .ok_or(ReserveError::Unauthorized)?;
+        let candidate =
+            decode_lower_hex_32(run_token.as_bytes()).ok_or(ReserveError::Unauthorized)?;
         let mut matched_grant = None;
         for (grant_id, grant) in &self.grants {
             if constant_time_eq(&grant.token, &candidate) {
@@ -306,9 +302,7 @@ impl GrantAuthority {
 pub fn is_valid_model(model: &str) -> bool {
     !model.is_empty()
         && model.len() <= MAX_MODEL_BYTES
-        && model
-            .bytes()
-            .all(|byte| (0x21..=0x7e).contains(&byte))
+        && model.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
 }
 
 #[cfg(test)]
@@ -399,11 +393,7 @@ mod tests {
     }
 
     fn make_authority(clock: Arc<FixedClock>) -> GrantAuthority {
-        GrantAuthority::new(
-            routes(),
-            clock,
-            Box::new(DeterministicRandom::new(17)),
-        )
+        GrantAuthority::new(routes(), clock, Box::new(DeterministicRandom::new(17)))
     }
 
     #[test]
@@ -431,7 +421,10 @@ mod tests {
             authority.reserve_token(created.run_token()),
             Err(ReserveError::Unauthorized)
         );
-        assert_eq!(authority.revoke("ffffffffffffffffffffffffffffffff"), Revocation::NotFound);
+        assert_eq!(
+            authority.revoke("ffffffffffffffffffffffffffffffff"),
+            Revocation::NotFound
+        );
     }
 
     #[test]
@@ -501,16 +494,14 @@ mod tests {
     #[test]
     fn deterministic_randomness_failure_or_collision_allocates_nothing_partial() {
         let clock = Arc::new(FixedClock::new(0));
-        let mut failing =
-            GrantAuthority::new(routes(), clock.clone(), Box::new(FailingRandom));
+        let mut failing = GrantAuthority::new(routes(), clock.clone(), Box::new(FailingRandom));
         assert_eq!(
             failing.create(request()),
             Err(GrantError::RandomUnavailable)
         );
         assert!(failing.grants.is_empty());
 
-        let mut constant =
-            GrantAuthority::new(routes(), clock, Box::new(ConstantRandom));
+        let mut constant = GrantAuthority::new(routes(), clock, Box::new(ConstantRandom));
         constant.create(request()).unwrap();
         assert_eq!(
             constant.create(request()),

@@ -22,7 +22,6 @@ impl ControlSecret {
         decode_lower_hex_32(candidate.as_bytes())
             .is_some_and(|value| constant_time_eq(&self.0, &value))
     }
-
 }
 
 impl Drop for ControlSecret {
@@ -43,7 +42,6 @@ impl SecretBytes {
     pub fn new(bytes: Vec<u8>) -> Self {
         Self(bytes)
     }
-
 }
 
 impl Drop for SecretBytes {
@@ -103,18 +101,24 @@ pub fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
 }
 
 pub fn is_lower_hex_32(value: &str) -> bool {
-    value.len() == 64 && value.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 pub fn is_lower_hex_16(value: &str) -> bool {
-    value.len() == 32 && value.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    value.len() == 32
+        && value
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        constant_time_eq, decode_lower_hex_32, encode_lower_hex, is_lower_hex_16,
-        is_lower_hex_32, ControlSecret,
+        constant_time_eq, decode_lower_hex_32, encode_lower_hex, is_lower_hex_16, is_lower_hex_32,
+        ControlSecret,
     };
 
     #[test]
@@ -142,7 +146,10 @@ mod tests {
     fn hex_round_trip_and_format_checks_are_exact() {
         let bytes: Vec<u8> = (0..32).collect();
         let encoded = encode_lower_hex(&bytes);
-        assert_eq!(decode_lower_hex_32(encoded.as_bytes()), Some(bytes.try_into().unwrap()));
+        assert_eq!(
+            decode_lower_hex_32(encoded.as_bytes()),
+            Some(bytes.try_into().unwrap())
+        );
         assert!(is_lower_hex_32(&encoded));
         assert!(is_lower_hex_16(&encoded[..32]));
         assert!(!is_lower_hex_32(&encoded.to_uppercase()));

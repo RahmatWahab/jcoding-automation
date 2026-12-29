@@ -55,8 +55,7 @@ impl GatewayConfig {
         let bytes = read_config_file(path)?;
         let text = std::str::from_utf8(&bytes)
             .map_err(|_| ConfigError::new("configuration_invalid_json"))?;
-        let root = json::parse(text)
-            .map_err(|_| ConfigError::new("configuration_invalid_json"))?;
+        let root = json::parse(text).map_err(|_| ConfigError::new("configuration_invalid_json"))?;
         let fields = root
             .as_object()
             .ok_or_else(|| ConfigError::new("configuration_invalid_shape"))?;
@@ -78,16 +77,14 @@ impl GatewayConfig {
             return Err(ConfigError::new("configuration_unsupported_version"));
         }
 
-        let control_socket =
-            parse_socket_path(string_field(fields, "control_socket")?)?;
+        let control_socket = parse_socket_path(string_field(fields, "control_socket")?)?;
         let data_socket = parse_socket_path(string_field(fields, "data_socket")?)?;
         if control_socket == data_socket {
             return Err(ConfigError::new("socket_paths_overlap"));
         }
         validate_control_parent(&control_socket)?;
 
-        let control_secret_file =
-            parse_secret_path(string_field(fields, "control_secret_file")?)?;
+        let control_secret_file = parse_secret_path(string_field(fields, "control_secret_file")?)?;
         let control_secret = load_control_secret(&control_secret_file)?;
 
         let routes_value = field(fields, "routes")?;
@@ -156,9 +153,7 @@ fn read_config_file(path: &Path) -> Result<Vec<u8>, ConfigError> {
     match read_file_limited(path, MAX_CONFIG_BYTES) {
         Ok(bytes) => Ok(bytes),
         Err(FileReadError::TooLarge) => Err(ConfigError::new("configuration_too_large")),
-        Err(FileReadError::Unavailable) => {
-            Err(ConfigError::new("configuration_unavailable"))
-        }
+        Err(FileReadError::Unavailable) => Err(ConfigError::new("configuration_unavailable")),
     }
 }
 
@@ -206,7 +201,9 @@ fn parse_socket_path(value: &str) -> Result<PathBuf, ConfigError> {
     if value.is_empty()
         || value.len() > MAX_SOCKET_PATH_BYTES
         || value.contains('\0')
-        || value.split('/').any(|segment| segment == "." || segment == "..")
+        || value
+            .split('/')
+            .any(|segment| segment == "." || segment == "..")
         || value.contains("//")
     {
         return Err(ConfigError::new("socket_path_invalid"));
@@ -226,10 +223,7 @@ fn parse_secret_path(value: &str) -> Result<PathBuf, ConfigError> {
 }
 
 fn validate_route_id(route_id: &str) -> Result<(), ConfigError> {
-    if route_id.is_empty()
-        || route_id.len() > MAX_ROUTE_ID_BYTES
-        || !route_id.is_ascii()
-    {
+    if route_id.is_empty() || route_id.len() > MAX_ROUTE_ID_BYTES || !route_id.is_ascii() {
         return Err(ConfigError::new("route_id_invalid"));
     }
     Ok(())
@@ -281,8 +275,8 @@ fn is_valid_hostname(host: &str) -> bool {
 }
 
 fn load_control_secret(path: &Path) -> Result<ControlSecret, ConfigError> {
-    let bytes = read_file_limited(path, 65)
-        .map_err(|_| ConfigError::new("control_secret_invalid"))?;
+    let bytes =
+        read_file_limited(path, 65).map_err(|_| ConfigError::new("control_secret_invalid"))?;
     ControlSecret::from_hex_file_bytes(&bytes)
         .ok_or_else(|| ConfigError::new("control_secret_invalid"))
 }
@@ -322,7 +316,10 @@ fn require_exact_fields(
     fields: &[(String, JsonValue)],
     expected: &[&str],
 ) -> Result<(), ConfigError> {
-    if fields.iter().any(|(name, _)| !expected.contains(&name.as_str())) {
+    if fields
+        .iter()
+        .any(|(name, _)| !expected.contains(&name.as_str()))
+    {
         return Err(ConfigError::new("configuration_unknown_field"));
     }
     if expected
@@ -334,20 +331,14 @@ fn require_exact_fields(
     Ok(())
 }
 
-fn field<'a>(
-    fields: &'a [(String, JsonValue)],
-    name: &str,
-) -> Result<&'a JsonValue, ConfigError> {
+fn field<'a>(fields: &'a [(String, JsonValue)], name: &str) -> Result<&'a JsonValue, ConfigError> {
     fields
         .iter()
         .find_map(|(field_name, value)| (field_name == name).then_some(value))
         .ok_or_else(|| ConfigError::new("configuration_missing_field"))
 }
 
-fn string_field<'a>(
-    fields: &'a [(String, JsonValue)],
-    name: &str,
-) -> Result<&'a str, ConfigError> {
+fn string_field<'a>(fields: &'a [(String, JsonValue)], name: &str) -> Result<&'a str, ConfigError> {
     field(fields, name)?
         .as_str()
         .ok_or_else(|| ConfigError::new("configuration_invalid_type"))
@@ -428,7 +419,10 @@ mod tests {
         let (config_path, secret) = write_valid_fixture(&directory);
         let config = GatewayConfig::load(&config_path).unwrap();
         assert_eq!(config.route_count(), 1);
-        assert_eq!(config.route_ids().into_iter().collect::<Vec<_>>(), vec!["primary"]);
+        assert_eq!(
+            config.route_ids().into_iter().collect::<Vec<_>>(),
+            vec!["primary"]
+        );
         assert!(config.control_socket().is_absolute());
         assert!(config.data_socket().is_absolute());
         assert!(config.authenticate_control(secret.trim_end()));
@@ -451,7 +445,10 @@ mod tests {
         );
         fs::write(&config_path, relative).unwrap();
         assert_eq!(
-            GatewayConfig::load(&config_path).err().unwrap().reason_code(),
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
             "socket_path_not_absolute"
         );
 
@@ -469,14 +466,20 @@ mod tests {
         );
         fs::write(&config_path, overlapping).unwrap();
         assert_eq!(
-            GatewayConfig::load(&config_path).err().unwrap().reason_code(),
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
             "socket_paths_overlap"
         );
 
         fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o755)).unwrap();
         fs::write(&config_path, &valid).unwrap();
         assert_eq!(
-            GatewayConfig::load(&config_path).err().unwrap().reason_code(),
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
             "control_parent_mode_invalid"
         );
 
@@ -497,7 +500,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            GatewayConfig::load(&config_path).err().unwrap().reason_code(),
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
             "control_parent_not_directory"
         );
     }
@@ -510,11 +516,17 @@ mod tests {
 
         fs::write(
             &config_path,
-            valid.replace("https://api.example.invalid/v1", "http://api.example.invalid/v1"),
+            valid.replace(
+                "https://api.example.invalid/v1",
+                "http://api.example.invalid/v1",
+            ),
         )
         .unwrap();
         assert_eq!(
-            GatewayConfig::load(&config_path).err().unwrap().reason_code(),
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
             "route_base_url_not_https"
         );
 
@@ -527,7 +539,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            GatewayConfig::load(&config_path).err().unwrap().reason_code(),
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
             "route_base_host_not_allowed"
         );
     }
@@ -538,10 +553,16 @@ mod tests {
         let (config_path, _) = write_valid_fixture(&directory);
         let valid = fs::read_to_string(&config_path).unwrap();
 
-        fs::write(&config_path, valid.replace(r#""version": 1,"#, r#""version": true,"#))
-            .unwrap();
+        fs::write(
+            &config_path,
+            valid.replace(r#""version": 1,"#, r#""version": true,"#),
+        )
+        .unwrap();
         assert_eq!(
-            GatewayConfig::load(&config_path).err().unwrap().reason_code(),
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
             "configuration_invalid_type"
         );
 
@@ -551,7 +572,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            GatewayConfig::load(&config_path).err().unwrap().reason_code(),
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
             "configuration_unknown_field"
         );
 
@@ -564,13 +588,19 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            GatewayConfig::load(&config_path).err().unwrap().reason_code(),
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
             "configuration_invalid_json"
         );
 
         fs::write(&config_path, vec![b' '; super::MAX_CONFIG_BYTES + 1]).unwrap();
         assert_eq!(
-            GatewayConfig::load(&config_path).err().unwrap().reason_code(),
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
             "configuration_too_large"
         );
     }
@@ -582,14 +612,20 @@ mod tests {
 
         fs::write(directory.path().join("control-token"), "not-hex").unwrap();
         assert_eq!(
-            GatewayConfig::load(&config_path).err().unwrap().reason_code(),
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
             "control_secret_invalid"
         );
 
         fs::write(directory.path().join("provider-key"), b"").unwrap();
         fs::write(directory.path().join("control-token"), "a".repeat(64)).unwrap();
         assert_eq!(
-            GatewayConfig::load(&config_path).err().unwrap().reason_code(),
+            GatewayConfig::load(&config_path)
+                .err()
+                .unwrap()
+                .reason_code(),
             "provider_secret_invalid"
         );
     }

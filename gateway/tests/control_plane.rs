@@ -24,10 +24,8 @@ struct TestDirectory(PathBuf);
 impl TestDirectory {
     fn new() -> Self {
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "jcoding-gateway-it-{}-{id}",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("jcoding-gateway-it-{}-{id}", std::process::id()));
         fs::create_dir(&path).unwrap();
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
         Self(path)
@@ -224,7 +222,10 @@ fn control_socket_contract_permissions_and_redacted_events() {
     let socket_metadata = fs::symlink_metadata(&fixture.control_socket).unwrap();
     assert!(socket_metadata.file_type().is_socket());
     assert_eq!(socket_metadata.permissions().mode() & 0o777, 0o600);
-    assert_eq!(socket_metadata.uid(), fixture_parent_uid(&fixture.control_socket));
+    assert_eq!(
+        socket_metadata.uid(),
+        fixture_parent_uid(&fixture.control_socket)
+    );
     let parent_metadata = fs::symlink_metadata(fixture.control_socket.parent().unwrap()).unwrap();
     assert!(parent_metadata.file_type().is_dir());
     assert_eq!(parent_metadata.permissions().mode() & 0o777, 0o700);
@@ -240,14 +241,7 @@ fn control_socket_contract_permissions_and_redacted_events() {
     let model = "model-SENTINEL";
     let created = send_request(
         &fixture.control_socket,
-        &create_request(
-            &fixture.control_secret,
-            "primary",
-            model,
-            5_000,
-            2,
-            1_024,
-        ),
+        &create_request(&fixture.control_secret, "primary", model, 5_000, 2, 1_024),
     );
     let created_value = parse_response(&created);
     let top_level: BTreeSet<_> = created_value
@@ -267,7 +261,10 @@ fn control_socket_contract_permissions_and_redacted_events() {
         .iter()
         .map(|(key, _)| key.as_str())
         .collect();
-    assert_eq!(endpoint_fields, BTreeSet::from(["transport", "socket", "paths"]));
+    assert_eq!(
+        endpoint_fields,
+        BTreeSet::from(["transport", "socket", "paths"])
+    );
     assert_eq!(string_field(endpoint, "transport"), "unix_http");
     assert_eq!(
         string_field(endpoint, "socket"),
@@ -287,11 +284,7 @@ fn control_socket_contract_permissions_and_redacted_events() {
         assert!(!created.contains(forbidden), "response leaked {forbidden}");
     }
 
-    let reserved = authority
-        .lock()
-        .unwrap()
-        .reserve_token(&run_token)
-        .unwrap();
+    let reserved = authority.lock().unwrap().reserve_token(&run_token).unwrap();
     assert_eq!(reserved.route(), "primary");
     assert_eq!(reserved.model(), model);
 
@@ -491,7 +484,10 @@ fn concurrent_socket_operations_preserve_identity_and_quota_authority() {
     for response in responses {
         let token = string_field(&response, "run_token");
         if string_field(&response, "grant_id") == target {
-            assert_eq!(guarded.reserve_token(token), Err(ReserveError::Unauthorized));
+            assert_eq!(
+                guarded.reserve_token(token),
+                Err(ReserveError::Unauthorized)
+            );
         } else {
             guarded.reserve_token(token).unwrap();
         }
@@ -540,8 +536,7 @@ fn expiry_and_restart_fail_closed_and_reuse_only_the_clean_socket_path() {
     running.wait().unwrap();
     assert!(!fixture.control_socket.exists());
 
-    let (restarted, restarted_authority, _capture) =
-        start_server(&fixture, clock, None);
+    let (restarted, restarted_authority, _capture) = start_server(&fixture, clock, None);
     let revoked = send_request(
         &fixture.control_socket,
         &revoke_request(&fixture.control_secret, &surviving_id),
@@ -551,7 +546,10 @@ fn expiry_and_restart_fail_closed_and_reuse_only_the_clean_socket_path() {
         "not_found"
     );
     assert_eq!(
-        restarted_authority.lock().unwrap().reserve_token(&surviving_token),
+        restarted_authority
+            .lock()
+            .unwrap()
+            .reserve_token(&surviving_token),
         Err(ReserveError::Unauthorized)
     );
     restarted.request_shutdown();
@@ -568,10 +566,7 @@ fn stale_socket_is_preserved_and_connection_capacity_is_bounded() {
     let config = fixture.load();
     let error = start_control_server(
         config,
-        authority(
-            &fixture.load(),
-            Arc::new(MonotonicClock::new()),
-        ),
+        authority(&fixture.load(), Arc::new(MonotonicClock::new())),
         Arc::new(EventSink::with_output(Box::new(SharedCapture::new()))),
         Arc::new(AtomicBool::new(false)),
     )
@@ -601,7 +596,9 @@ fn stale_socket_is_preserved_and_connection_capacity_is_bounded() {
 
     running.request_shutdown();
     running.wait().unwrap();
-    assert!(capture.contents().contains("\"event\":\"control_saturation\""));
+    assert!(capture
+        .contents()
+        .contains("\"event\":\"control_saturation\""));
 }
 
 #[test]
@@ -701,5 +698,7 @@ fn sigterm_stops_acceptance_within_the_grace_period_and_removes_the_socket() {
 }
 
 fn fixture_parent_uid(socket: &Path) -> u32 {
-    fs::symlink_metadata(socket.parent().unwrap()).unwrap().uid()
+    fs::symlink_metadata(socket.parent().unwrap())
+        .unwrap()
+        .uid()
 }

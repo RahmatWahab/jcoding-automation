@@ -246,9 +246,7 @@ fn accept_loop(
                     Ok(handle) => handles.push(handle),
                     Err(_) => {
                         context.active_connections.fetch_sub(1, Ordering::SeqCst);
-                        context
-                            .events
-                            .control_connection("thread_spawn_failed");
+                        context.events.control_connection("thread_spawn_failed");
                     }
                 }
             }
@@ -266,9 +264,7 @@ fn accept_loop(
 
     drop(listener);
     let deadline = Instant::now() + SHUTDOWN_TIMEOUT;
-    while context.active_connections.load(Ordering::SeqCst) != 0
-        && Instant::now() < deadline
-    {
+    while context.active_connections.load(Ordering::SeqCst) != 0 && Instant::now() < deadline {
         reap_finished(&mut handles);
         thread::sleep(Duration::from_millis(10));
     }
@@ -370,10 +366,7 @@ fn read_frame(stream: &mut UnixStream, deadline: Instant) -> Result<Vec<u8>, Fra
 
         let search_start = frame.len();
         frame.extend_from_slice(&chunk[..read]);
-        if let Some(relative) = frame[search_start..]
-            .iter()
-            .position(|byte| *byte == b'\n')
-        {
+        if let Some(relative) = frame[search_start..].iter().position(|byte| *byte == b'\n') {
             let newline = search_start + relative;
             if newline > MAX_CONTROL_REQUEST_BYTES || newline + 1 != frame.len() {
                 return Err(FrameError::InvalidFraming);
@@ -387,14 +380,8 @@ fn read_frame(stream: &mut UnixStream, deadline: Instant) -> Result<Vec<u8>, Fra
     }
 }
 
-fn write_response(
-    stream: &mut UnixStream,
-    body: &[u8],
-    deadline: Instant,
-) -> Result<(), ()> {
-    let remaining = deadline
-        .checked_duration_since(Instant::now())
-        .ok_or(())?;
+fn write_response(stream: &mut UnixStream, body: &[u8], deadline: Instant) -> Result<(), ()> {
+    let remaining = deadline.checked_duration_since(Instant::now()).ok_or(())?;
     stream.set_write_timeout(Some(remaining)).map_err(|_| ())?;
     stream.write_all(body).map_err(|_| ())
 }
@@ -433,8 +420,7 @@ fn remove_created_socket(
     if !owned {
         return Ok(());
     }
-    fs::remove_file(socket_path)
-        .map_err(|_| ServerError::new("control_socket_cleanup_failed"))
+    fs::remove_file(socket_path).map_err(|_| ServerError::new("control_socket_cleanup_failed"))
 }
 
 struct ActiveConnectionGuard<'a>(&'a AtomicUsize);
