@@ -2,10 +2,16 @@ package com.jcoding.workflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -15,6 +21,9 @@ import org.junit.jupiter.api.io.TempDir;
  * temp-file based; no external systems.
  */
 class ControllerTest {
+
+    private record RunResult(int exitCode, String output) {
+    }
 
     // -- due() ---------------------------------------------------------------
 
@@ -131,6 +140,80 @@ class ControllerTest {
     // -- parseArgs() ---------------------------------------------------------
 
     @Test
+    void versionOptionPrintsGradleVersionAndExitsSuccessfully(@TempDir Path root) throws IOException {
+        String buildVersion = System.getProperty("jcoding.version");
+        assertThat(buildVersion).isNotBlank();
+
+        RunResult result = runCli(root, "--version");
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.output())
+                .isEqualTo("jcoding-automation " + buildVersion + System.lineSeparator());
+        try (Stream<Path> entries = Files.list(root)) {
+            assertThat(entries.toList()).isEmpty();
+        }
+    }
+
+    @Test
+    void versionOptionIgnoresInvalidConfigurationAndDoesNotMutateWorkspace(@TempDir Path root)
+            throws IOException {
+        Path configDir = Files.createDirectories(root.resolve("config"));
+        Path config = configDir.resolve("config.json");
+        Path jobControl = configDir.resolve("job-control.json");
+        Files.writeString(config, "{not valid json");
+        Files.writeString(jobControl, "{also not valid json");
+        byte[] configBefore = Files.readAllBytes(config);
+        byte[] jobControlBefore = Files.readAllBytes(jobControl);
+        String buildVersion = System.getProperty("jcoding.version");
+        assertThat(buildVersion).isNotBlank();
+
+        RunResult result = runCli(root, "--version");
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.output())
+                .isEqualTo("jcoding-automation " + buildVersion + System.lineSeparator());
+        assertThat(Files.readAllBytes(config)).isEqualTo(configBefore);
+        assertThat(Files.readAllBytes(jobControl)).isEqualTo(jobControlBefore);
+        assertThat(root.resolve("state")).doesNotExist();
+        assertThat(root.resolve("logs")).doesNotExist();
+        try (Stream<Path> paths = Files.walk(root)) {
+            List<Path> files = paths.filter(Files::isRegularFile).sorted().toList();
+            assertThat(files).containsExactly(config, jobControl);
+        }
+    }
+
+    @Test
+    void normalInvocationStillLoadsConfigurationAndHonorsJobControl(@TempDir Path root)
+            throws IOException {
+        Path configDir = Files.createDirectories(root.resolve("config"));
+        Files.writeString(configDir.resolve("config.json"), """
+                {
+                  "repository": {"local_path": "repo", "owner": "owner", "name": "repo"},
+                  "epic": {"number": 1},
+                  "codex": {"executable": "codex", "model": "test-model"},
+                  "automation": {"dry_run": true}
+                }
+                """);
+        Files.writeString(configDir.resolve("job-control.json"), "{\"job_start\": false}");
+
+        RunResult result = runCli(root);
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(root.resolve("state")).doesNotExist();
+    }
+
+    @Test
+    void normalInvocationStillValidatesConfiguration(@TempDir Path root) throws IOException {
+        Path configDir = Files.createDirectories(root.resolve("config"));
+        Files.writeString(configDir.resolve("config.json"), "{not valid json");
+
+        RunResult result = runCli(root);
+
+        assertThat(result.exitCode()).isEqualTo(1);
+        assertThat(root.resolve("state")).doesNotExist();
+    }
+
+    @Test
     void parseArgsReadsOverridesAndForceRun() {
         Controller.Options options = Controller.parseArgs(new String[] {
                 "--config", "custom/config.json", "--force-run", "--prompt", "prompts/verify.md"});
@@ -145,5 +228,27 @@ class ControllerTest {
         assertThat(options.configPath()).isEqualTo(Path.of("config/config.json"));
         assertThat(options.jobControlPath()).isEqualTo(Path.of("config/job-control.json"));
         assertThat(options.forceRun()).isFalse();
+    }
+
+    private static RunResult runCli(Path root, String... args) {
+        String previousRoot = System.getProperty("codex.automation.root");
+        PrintStream previousOut = System.out;
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        PrintStream capture = new PrintStream(output, true, StandardCharsets.UTF_8);
+        try {
+            System.setProperty("codex.automation.root", root.toString());
+            System.setOut(capture);
+            int exitCode = Controller.run(args);
+            capture.flush();
+            return new RunResult(exitCode, output.toString(StandardCharsets.UTF_8));
+        } finally {
+            System.setOut(previousOut);
+            capture.close();
+            if (previousRoot == null) {
+                System.clearProperty("codex.automation.root");
+            } else {
+                System.setProperty("codex.automation.root", previousRoot);
+            }
+        }
     }
 }

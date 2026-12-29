@@ -156,6 +156,14 @@ public final class Controller {
     public record Options(Path configPath, Path jobControlPath, String prompt, boolean forceRun) {
     }
 
+    private static boolean versionRequested(String[] args) {
+        return java.util.Arrays.asList(args).contains("--version");
+    }
+
+    private static void printVersion() {
+        System.out.println(ApplicationVersion.COMMAND_NAME + " " + ApplicationVersion.load());
+    }
+
     static Options parseArgs(String[] args) {
         Path config = Path.of("config/config.json");
         Path jobControl = Path.of("config/job-control.json");
@@ -197,6 +205,10 @@ public final class Controller {
 
     /** Test seam for nondeterministic local worker/verifier boundaries; production supplies real adapters. */
     static int run(String[] args, LocalRequestWorkflow.Worker localWorker, RuntimeVerifier localVerifier) {
+        if (versionRequested(args)) {
+            printVersion();
+            return 0;
+        }
         Options options = parseArgs(args);
         Path root = repositoryRoot();
         boolean inspectEffects = java.util.Arrays.asList(args).contains("--list-effects");
