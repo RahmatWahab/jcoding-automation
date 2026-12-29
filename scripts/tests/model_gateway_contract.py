@@ -36,19 +36,28 @@ def require(condition, message):
 class FakeClock:
     def __init__(self):
         self.value = 0.0
+        self.pending_advance_ms = 0.0
+        self.server_thread = None
         self.lock = threading.Lock()
 
     def __call__(self):
         with self.lock:
+            if self.pending_advance_ms and threading.current_thread() is not self.server_thread:
+                self.value += self.pending_advance_ms / 1000.0
+                self.pending_advance_ms = 0.0
             return self.value
 
-    def advance_ms(self, milliseconds):
+    def bind_server_thread(self):
+        self.server_thread = threading.current_thread()
+
+    def advance_after_accept_ms(self, milliseconds):
         with self.lock:
-            self.value += milliseconds / 1000.0
+            self.pending_advance_ms += milliseconds
 
     def expire(self):
         with self.lock:
             self.value += 86_400.0
+            self.pending_advance_ms = 0.0
 
 
 class FakeResponse:
@@ -333,6 +342,7 @@ def start_scenario_server(gateway, config, factory, clock):
 
     def serve():
         try:
+            clock.bind_server_thread()
             gateway.serve(config, upstream_factory=factory, clock=clock)
         except BaseException as exc:  # Preserve the exact thread failure for the driver.
             server_errors.append(exc)
@@ -377,7 +387,10 @@ def run_scenario(gateway, fixture, scenario, temporary_root, index):
 
             for request in scenario["requests"]:
                 if "advance_clock_ms" in request:
-                    clock.advance_ms(request["advance_clock_ms"])
+                    # Expire from the accepted handler thread, not before the client
+                    # connects. This keeps the accept loop alive under any scheduling
+                    # delay between connection and grant-authority enforcement.
+                    clock.advance_after_accept_ms(request["advance_clock_ms"])
                 expectation = request["expect"]
                 first_marker = expectation.get("first_body_contains")
                 result = send_request(

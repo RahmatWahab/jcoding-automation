@@ -258,8 +258,10 @@ with all required environment variables and no provider connection.
 The injected upstream implements the same small connection interface used by
 the handler, returns deterministic JSON/SSE chunks, records upstream headers,
 can hold a stream after its first chunk to prove incremental flushing, and can
-simulate connection loss. The fake clock advances explicitly, so expiry and
-quota cases contain no sleeps.
+simulate connection loss. Expiry advances are armed before the client connects
+but applied only inside the accepted request-handler thread when it checks
+grant authority. The accept loop therefore stays alive regardless of client
+scheduling, so expiry and quota cases contain no sleeps.
 
 ### Driver and Gradle registration
 
