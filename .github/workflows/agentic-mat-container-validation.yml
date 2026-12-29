@@ -151,6 +151,10 @@ jobs:
               -u GITHUB_OUTPUT \
               -u GITHUB_STEP_SUMMARY \
               -u GITHUB_PATH \
+              -u ACTIONS_RUNTIME_TOKEN \
+              -u ACTIONS_RUNTIME_URL \
+              -u ACTIONS_CACHE_URL \
+              -u ACTIONS_RESULTS_URL \
               timeout --kill-after=30s 720s bash "$test_script" \
               >"$test_log" 2>&1
             test_status=$?
