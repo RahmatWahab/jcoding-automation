@@ -305,9 +305,9 @@ build/install/jcoding-automation/bin/jcoding-automation \
   --config config/config.json --job-control config/job-control.json
 ```
 
-Command-line options: `--config`, `--job-control`, `--prompt`, `--force-run`,
-`--readiness`, `--provider-canary`, `--list-effects`, `--retry-effect`, and
-`--effect-reason`.
+Command-line options: `--version`, `--config`, `--job-control`, `--prompt`,
+`--force-run`, `--readiness`, `--provider-canary`, `--list-effects`,
+`--retry-effect`, and `--effect-reason`.
 
 For unattended operation, declare one registered intent on each story with an
 `intent:implement_story` or `intent:repair_story` label, or a `jcoding-intent`
