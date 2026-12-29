@@ -356,7 +356,7 @@ fn string_field<'a>(
 
 fn finish_response(body: &str) -> Vec<u8> {
     assert!(
-        body.len() + 1 <= MAX_CONTROL_RESPONSE_BYTES,
+        body.len() < MAX_CONTROL_RESPONSE_BYTES,
         "control response exceeded fixed bound"
     );
     let mut response = Vec::with_capacity(body.len() + 1);

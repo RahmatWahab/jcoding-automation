@@ -1,4 +1,5 @@
 use std::fmt::Write as _;
+use std::fmt;
 
 pub const MAX_JSON_DEPTH: usize = 32;
 
@@ -10,6 +11,28 @@ pub enum JsonValue {
     String(String),
     Array(Vec<JsonValue>),
     Object(Vec<(String, JsonValue)>),
+}
+
+impl fmt::Debug for JsonValue {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Null => formatter.write_str("JsonValue::Null"),
+            Self::Bool(value) => formatter.debug_tuple("JsonValue::Bool").field(value).finish(),
+            Self::Number(value) => formatter
+                .debug_tuple("JsonValue::Number")
+                .field(value)
+                .finish(),
+            Self::String(_) => formatter.write_str("JsonValue::String([REDACTED])"),
+            Self::Array(values) => formatter
+                .debug_struct("JsonValue::Array")
+                .field("len", &values.len())
+                .finish(),
+            Self::Object(entries) => formatter
+                .debug_struct("JsonValue::Object")
+                .field("len", &entries.len())
+                .finish(),
+        }
+    }
 }
 
 impl JsonValue {

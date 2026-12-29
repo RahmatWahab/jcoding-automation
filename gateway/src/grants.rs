@@ -217,7 +217,9 @@ impl GrantAuthority {
         const GENERATION_ATTEMPTS: usize = 8;
         for _ in 0..GENERATION_ATTEMPTS {
             let mut material = [0_u8; 48];
-            self.random.fill(&mut material)?;
+            self.random
+                .fill(&mut material)
+                .map_err(|_| GrantError::RandomUnavailable)?;
             let grant_id = encode_lower_hex(&material[..16]);
             let mut token = [0_u8; 32];
             token.copy_from_slice(&material[16..]);
